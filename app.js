@@ -23,6 +23,14 @@ let readerState = {
   isDoublePage: false      // false = 1 page, true = 2 pages (si paysage)
 };
 
+const SERIE_STATUS = {
+  "20th Century Boys": "Série finie",
+  "Achille Talon": "Série finie",
+  "Adèle Blanc Sec": "Série finie",
+  "Assassination Classroom": "Série finie",
+  "Achille Talon (Les impétueuses tribulations d')": "Série en cours"
+};
+
 let tomesViewMode = "grid"; // "grid" | "list"
 let currentSerie = null;
 
@@ -343,6 +351,10 @@ async function scanCategoryFolder(rootId, category) {
 
 function extractTomeRange(filename) {
   const clean = filename.replace(/\.(cbz|cbr|pdf)$/i, "");
+  // 0. Si c'est un Hors-Série ou Spin-off, jamais de numéro de tome principal
+  if (/(?:^|[\s\-_])(?:hs\d*|hors[- ]?s[ée]rie|spin[- ]?off)(?:$|[\s\-_])/i.test(clean)) {
+    return [];
+  }
   // 1. Plage avec tiret : T01-02, T01-T02, Tome 1-3
   const rangeMatch = clean.match(/(?:tome|t\.?|vol\.?|v\.?|#)\s*0*(\d{1,4})\s*[-–]\s*(?:tome|t\.?|vol\.?|v\.?|#)?\s*0*(\d{1,4})(?!\w)/i);
   if (rangeMatch) {
@@ -472,12 +484,14 @@ function renderSeriesGrid(filter, searchQuery = "") {
     const isComplete = serie.missing.length === 0;
     const pct = total > 0 ? Math.round((mainOwned / total) * 100) : 100;
 
+    const statusLabel = SERIE_STATUS[serie.name] ? ` • <span style="color:var(--accent-orange)">${SERIE_STATUS[serie.name]}</span>` : "";
+
     const row = document.createElement("div");
     row.className = "serie-row";
     row.innerHTML = `
       <div class="serie-row-left">
         <div class="serie-row-title">${escapeHtml(serie.name)}</div>
-        <div class="serie-row-cat">${serie.category}${hsCount > 0 ? ` • +${hsCount} HS` : ""}</div>
+        <div class="serie-row-cat">${serie.category}${statusLabel}${hsCount > 0 ? ` • +${hsCount} HS` : ""}</div>
       </div>
       <div class="serie-row-right">
         <div class="serie-row-count ${isComplete ? "is-complete" : ""}">

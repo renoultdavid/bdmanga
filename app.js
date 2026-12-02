@@ -464,6 +464,16 @@ async function fetchCoversForSerie(serie) {
   updateDashboard();
 }
 
+function extractAlbumTitle(filename, serieName) {
+  let title = filename.replace(/\.(cbz|pdf)$/i, "");
+  // Retirer le nom de la série au début si présent
+  const escSerie = serieName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  title = title.replace(new RegExp("^" + escSerie + "\\s*[-–_:]?\\s*", "i"), "");
+  // Retirer les mentions techniques entre parenthèses/crochets à la fin (ex: (2717p), [FR])
+  title = title.replace(/\s*[\(\[]\d+p[\)\]]/gi, "").trim();
+  return title || filename;
+}
+
 function createCoverCard(item) {
   const card = document.createElement("div");
   card.className = "cover-card" + (item.owned ? "" : " is-missing");
@@ -472,13 +482,15 @@ function createCoverCard(item) {
     ? `<img src="${item.thumbnail}" alt="" loading="lazy">`
     : `<span style="font-size:0.8rem;color:var(--text-muted)">${escapeHtml(item.serie)}<br>Tome ${item.tomeNum || "?"}</span>`;
 
+  const displayTitle = item.owned ? extractAlbumTitle(item.name, item.serie) : `Tome ${item.tomeNum} (Manquant)`;
+
   card.innerHTML = `
     <div class="cover-thumb">
       ${thumbHtml}
       ${item.owned ? `<span class="cover-badge-format">${item.format}</span>` : ""}
     </div>
-    <div class="cover-title">${escapeHtml(item.serie)}</div>
-    <div class="cover-sub">${item.tomeNum ? "Tome " + item.tomeNum : escapeHtml(item.name)}</div>
+    <div class="cover-title" title="${escapeHtml(displayTitle)}">${escapeHtml(displayTitle)}</div>
+    <div class="cover-sub">${item.tomeNum ? "Tome " + item.tomeNum : escapeHtml(item.serie)}</div>
   `;
 
   card.addEventListener("click", () => openAlbumModal(item));

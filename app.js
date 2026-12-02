@@ -329,6 +329,11 @@ async function driveFetch(url) {
   const res = await fetch(url, {
     headers: { Authorization: "Bearer " + accessToken }
   });
+  if (res.status === 401) {
+    // Jeton expiré (1h) : renouvellement automatique
+    if (tokenClient) tokenClient.requestAccessToken({ prompt: "" });
+    throw new Error("Session Google expirée, reconnexion en cours... Réessaie dans 2 secondes.");
+  }
   if (!res.ok) throw new Error("Erreur Drive API: " + res.status);
   return res.json();
 }

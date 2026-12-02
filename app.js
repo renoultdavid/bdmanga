@@ -543,14 +543,32 @@ function openAlbumModal(item) {
   }
 
   document.getElementById("album-modal").classList.remove("hidden");
-  fetchSerieSummary(item.serie, item.category);
+  fetchSerieSummary(item.serie, item.category, item.tomeNum);
 }
 
-async function fetchSerieSummary(serieName, category) {
+async function fetchSerieSummary(serieName, category, tomeNum) {
   const el = document.getElementById("modal-summary");
-  el.textContent = "Recherche du résumé...";
+  el.textContent = "Recherche du résumé du tome...";
   try {
-    // 1. Wikipedia FR en priorité (en français pour BD et Mangas)
+    // 1. Google Books FR avec le numéro de tome (4e de couverture de l'éditeur)
+    const queries = tomeNum
+      ? [`"${serieName}" "Tome ${tomeNum}"`, `"${serieName}" "${tomeNum}"`]
+      : [`"${serieName}"`];
+
+    for (const q of queries) {
+      const gbUrl = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&langRestrict=fr&maxResults=5`;
+      const gbRes = await fetch(gbUrl);
+      if (gbRes.ok) {
+        const gbJson = await gbRes.json();
+        const match = (gbJson.items || []).find(it => it.volumeInfo && it.volumeInfo.description);
+        if (match) {
+          el.textContent = match.volumeInfo.description.replace(/<[^>]+>/g, "");
+          return;
+        }
+      }
+    }
+
+    // 2. Fallback Wikipedia FR
     const wikiUrl = `https://fr.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(serieName)}`;
     const wRes = await fetch(wikiUrl);
     if (wRes.ok) {
@@ -560,22 +578,7 @@ async function fetchSerieSummary(serieName, category) {
         return;
       }
     }
-    // 2. Fallback AniList (en anglais) si Wikipedia FR n'a rien
-    if (category === "Manga") {
-      const query = `query ($search: String) { Media(search: $search, type: MANGA) { description(asHtml: false) } }`;
-      const res = await fetch("https://graphql.anilist.co", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query, variables: { search: serieName } })
-      });
-      const json = await res.json();
-      const desc = json?.data?.Media?.description;
-      if (desc) {
-        el.textContent = desc.replace(/<[^>]+>/g, "");
-        return;
-      }
-    }
-    el.textContent = "Aucun résumé trouvé automatiquement pour cette série.";
+    el.textContent = "Aucun résumé trouvé pour ce tome.";
   } catch {
     el.textContent = "Résumé indisponible.";
   }

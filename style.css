@@ -628,6 +628,52 @@ body {
 .reader-prev { left: 0; justify-content: flex-start; padding-left: 14px; }
 .reader-next { right: 0; justify-content: flex-end; padding-right: 14px; }
 
+.reader-thumbs-drawer {
+  position: absolute;
+  top: 48px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(18, 20, 24, 0.96);
+  z-index: 210;
+  padding: 18px;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 12px;
+  align-content: start;
+}
+
+.reader-thumb-item {
+  cursor: pointer;
+  background: var(--bg-panel);
+  border: 2px solid var(--border-color);
+  border-radius: 4px;
+  overflow: hidden;
+  text-align: center;
+  padding-bottom: 4px;
+  transition: border-color 0.15s;
+}
+
+.reader-thumb-item.active,
+.reader-thumb-item:hover {
+  border-color: var(--accent-orange);
+}
+
+.reader-thumb-item img,
+.reader-thumb-item canvas {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  display: block;
+}
+
+.reader-thumb-num {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
 /* --- RESPONSIVE TABLETTE & MOBILE --- */
 @media (max-width: 768px) {
   .mobile-only { display: inline-block; }

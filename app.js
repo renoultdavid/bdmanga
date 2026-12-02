@@ -107,6 +107,7 @@ function bindEvents() {
 
   // Visionneuse
   document.getElementById("btn-close-reader").addEventListener("click", closeReader);
+  document.getElementById("btn-reader-thumbs").addEventListener("click", toggleReaderThumbs);
   document.getElementById("btn-prev-page").addEventListener("click", () => {
     readerState.isMangaDirection ? nextPage() : prevPage();
   });
@@ -511,11 +512,52 @@ function prevPage() {
 
 function closeReader() {
   document.getElementById("reader-overlay").classList.add("hidden");
+  document.getElementById("reader-thumbs-drawer").classList.add("hidden");
+  document.getElementById("reader-thumbs-drawer").innerHTML = "";
   if (readerState.type === "cbz") {
     readerState.pages.forEach(url => URL.revokeObjectURL(url));
   }
   readerState.pages = [];
   readerState.pdfDoc = null;
+}
+
+async function toggleReaderThumbs() {
+  const drawer = document.getElementById("reader-thumbs-drawer");
+  if (!drawer.classList.contains("hidden")) {
+    drawer.classList.add("hidden");
+    return;
+  }
+  drawer.classList.remove("hidden");
+  if (drawer.children.length > 0) return;
+
+  for (let i = 1; i <= readerState.totalPages; i++) {
+    const item = document.createElement("div");
+    item.className = "reader-thumb-item" + (i === readerState.currentPage ? " active" : "");
+
+    if (readerState.type === "cbz") {
+      item.innerHTML = `<img src="${readerState.pages[i - 1]}" loading="lazy"><div class="reader-thumb-num">Page ${i}</div>`;
+    } else if (readerState.type === "pdf") {
+      const canvas = document.createElement("canvas");
+      item.appendChild(canvas);
+      const num = document.createElement("div");
+      num.className = "reader-thumb-num";
+      num.textContent = "Page " + i;
+      item.appendChild(num);
+      readerState.pdfDoc.getPage(i).then(page => {
+        const vp = page.getViewport({ scale: 0.25 });
+        canvas.height = vp.height;
+        canvas.width = vp.width;
+        page.render({ canvasContext: canvas.getContext("2d"), viewport: vp });
+      });
+    }
+
+    item.addEventListener("click", () => {
+      readerState.currentPage = i;
+      renderCurrentPage();
+      drawer.classList.add("hidden");
+    });
+    drawer.appendChild(item);
+  }
 }
 
 function escapeHtml(str) {

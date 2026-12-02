@@ -493,6 +493,16 @@ body {
 .tome-list-title { font-weight: 600; font-size: 0.95rem; color: #fff; }
 .tome-list-sub { font-size: 0.8rem; color: var(--accent-orange); margin-top: 2px; }
 
+.hs-section-header {
+  margin: 28px 0 16px;
+  padding-top: 14px;
+  border-top: 2px solid #f39c12;
+  color: #f39c12;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
 .badge-cat {
   background: var(--bg-card);
   border: 1px solid var(--border-color);

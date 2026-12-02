@@ -495,10 +495,35 @@ function openSerieDetail(serie) {
   grid.innerHTML = "";
   grid.className = tomesViewMode === "list" ? "covers-list" : "covers-grid";
 
-  const combined = [...serie.tomes, ...serie.missing].sort((a, b) => (a.tomeNum || 9999) - (b.tomeNum || 9999));
-  combined.forEach(item => {
+  // Supprimer une éventuelle ancienne section HS
+  const oldHsHeader = document.getElementById("hs-section-header");
+  const oldHsGrid = document.getElementById("hs-tomes-grid");
+  if (oldHsHeader) oldHsHeader.remove();
+  if (oldHsGrid) oldHsGrid.remove();
+
+  const mainTomes = [...serie.tomes.filter(t => t.tomeNum !== null), ...serie.missing]
+    .sort((a, b) => (a.tomeNum || 9999) - (b.tomeNum || 9999));
+  mainTomes.forEach(item => {
     grid.appendChild(tomesViewMode === "list" ? createTomeListRow(item) : createCoverCard(item));
   });
+
+  const hsTomes = serie.tomes.filter(t => t.tomeNum === null);
+  if (hsTomes.length > 0) {
+    const hsHeader = document.createElement("div");
+    hsHeader.id = "hs-section-header";
+    hsHeader.className = "hs-section-header";
+    hsHeader.textContent = `✨ Hors-séries & Spin-offs (${hsTomes.length})`;
+
+    const hsGrid = document.createElement("div");
+    hsGrid.id = "hs-tomes-grid";
+    hsGrid.className = tomesViewMode === "list" ? "covers-list" : "covers-grid";
+    hsTomes.forEach(item => {
+      hsGrid.appendChild(tomesViewMode === "list" ? createTomeListRow(item) : createCoverCard(item));
+    });
+
+    grid.parentNode.appendChild(hsHeader);
+    grid.parentNode.appendChild(hsGrid);
+  }
 }
 
 function createTomeListRow(item) {
@@ -716,8 +741,8 @@ async function openReader(album) {
 }
 
 function isEffectiveDoublePage() {
-  // En mode portrait (vertical) sur iPad/mobile, toujours 1 seule page
-  if (window.innerHeight > window.innerWidth) return false;
+  // En mode portrait (vertical) sur iPad/mobile (< 900px), toujours 1 seule page
+  if (window.innerWidth < 900 && window.innerHeight > window.innerWidth) return false;
   return readerState.isDoublePage;
 }
 

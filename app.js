@@ -535,8 +535,8 @@ function extractTomeRange(filename) {
       return arr;
     }
   }
-  // 2. Liste séparée par des espaces : T01 02 03, T10 11 12
-  const listMatch = clean.match(/(?:tome|t\.?|vol\.?|v\.?|#)\s*0*(\d{1,4}(?:\s+0*\d{1,4})+)(?!\w)/i);
+  // 2. Liste séparée par des espaces : T01 02 03, T10 11 12, ou 01 02 03
+  const listMatch = clean.match(/(?:(?:tome|t\.?|vol\.?|v\.?|#)\s*|(?:^|[\s\-_]))0*(\d{1,3}(?:\s+0*\d{1,3})+)(?=$|[\s\-_.])/i);
   if (listMatch) {
     const nums = listMatch[1].trim().split(/\s+/).map(n => parseInt(n, 10));
     if (nums.length > 1 && nums.length <= 10) return nums;

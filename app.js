@@ -539,13 +539,17 @@ function extractTomeRange(filename) {
 }
 
 function extractTomeNumber(filename) {
-  const clean = filename.replace(/\.(cbz|pdf)$/i, "");
+  let clean = filename.replace(/\.(cbz|cbr|pdf)$/i, "");
+  // Retirer tout ce qui est entre parenthèses ou crochets (années, résolutions [1920], etc.)
+  clean = clean.replace(/[\(\[][^\)\]]*[\)\]]/g, " ");
   // 1. Chercher un motif explicite : Tome 01, T01, Vol 01, V01, #01
-  const explicit = clean.match(/(?:tome|t\.?|vol\.?|v\.?|#)\s*0*(\d{1,4})(?!\w)/i);
+  const explicit = clean.match(/(?:tome|t\.?|vol\.?|v\.?|#)\s*0*(\d{1,3})(?!\w)/i);
   if (explicit) return parseInt(explicit[1], 10);
-  // 2. Sinon, prendre le dernier nombre isolé (en ignorant 20th, 1st, 2nd, 3rd)
-  const matches = [...clean.matchAll(/(?:^|[\s\-_([])0*(\d{1,4})(?=$|[\s\-_.)\]])/g)];
-  if (matches.length > 0) return parseInt(matches[matches.length - 1][1], 10);
+  // 2. Sinon, prendre un nombre isolé < 1900 (pour ignorer les années 1990..2026)
+  const matches = [...clean.matchAll(/(?:^|[\s\-_])0*(\d{1,3})(?=$|[\s\-_.])/g)]
+    .map(m => parseInt(m[1], 10))
+    .filter(n => n < 1900);
+  if (matches.length > 0) return matches[0];
   return null;
 }
 

@@ -141,7 +141,7 @@ function bindEvents() {
 }
 
 function loadSavedSettings() {
-  const bd = localStorage.getItem("bdmanga_folder_bd") || "Bande dessinée";
+  const bd = localStorage.getItem("bdmanga_folder_bd") || "Bandes dessinées";
   const manga = localStorage.getItem("bdmanga_folder_manga") || "Mangas";
   document.getElementById("input-bd-folder").value = bd;
   document.getElementById("input-manga-folder").value = manga;

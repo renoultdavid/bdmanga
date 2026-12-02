@@ -39,7 +39,8 @@ let configFileId = null;
 let userConfig = {
   readAlbums: JSON.parse(localStorage.getItem("bdmanga_read_albums") || "[]"),
   serieStatus: JSON.parse(localStorage.getItem("bdmanga_serie_status") || "{}"),
-  serieTotals: JSON.parse(localStorage.getItem("bdmanga_serie_totals") || "{}")
+  serieTotals: JSON.parse(localStorage.getItem("bdmanga_serie_totals") || "{}"),
+  ignoredMissing: JSON.parse(localStorage.getItem("bdmanga_ignored_missing") || "{}")
 };
 
 function getSerieStatus(name) {
@@ -79,9 +80,11 @@ async function loadConfigFromDrive() {
         userConfig.readAlbums = remote.readAlbums || [];
         userConfig.serieStatus = remote.serieStatus || {};
         userConfig.serieTotals = remote.serieTotals || {};
+        userConfig.ignoredMissing = remote.ignoredMissing || {};
         localStorage.setItem("bdmanga_read_albums", JSON.stringify(userConfig.readAlbums));
         localStorage.setItem("bdmanga_serie_status", JSON.stringify(userConfig.serieStatus));
         localStorage.setItem("bdmanga_serie_totals", JSON.stringify(userConfig.serieTotals));
+        localStorage.setItem("bdmanga_ignored_missing", JSON.stringify(userConfig.ignoredMissing));
       }
     }
   } catch (e) { console.warn("Config load:", e); }
@@ -91,6 +94,7 @@ async function saveConfigToDrive() {
   localStorage.setItem("bdmanga_read_albums", JSON.stringify(userConfig.readAlbums));
   localStorage.setItem("bdmanga_serie_status", JSON.stringify(userConfig.serieStatus));
   localStorage.setItem("bdmanga_serie_totals", JSON.stringify(userConfig.serieTotals));
+  localStorage.setItem("bdmanga_ignored_missing", JSON.stringify(userConfig.ignoredMissing));
   if (!accessToken) return;
   try {
     const content = JSON.stringify(userConfig);
@@ -556,9 +560,10 @@ function computeMissingTomes() {
     const customTotal = userConfig.serieTotals[serie.name] || 0;
     const maxTome = Math.max(...allNums, customTotal);
     const ownedSet = new Set(allNums);
+    const ignoredSet = new Set(userConfig.ignoredMissing[serie.name] || []);
     serie.missing = [];
     for (let i = 1; i <= maxTome; i++) {
-      if (!ownedSet.has(i)) {
+      if (!ownedSet.has(i) && !ignoredSet.has(i)) {
         serie.missing.push({
           serie: serie.name,
           category: serie.category,
@@ -833,8 +838,20 @@ function openAlbumModal(item) {
       openReader(item);
     };
   } else {
-    btnRead.disabled = true;
-    btnRead.textContent = "Album non disponible sur Drive";
+    btnRead.disabled = false;
+    btnRead.textContent = "🚫 Ignorer ce manquant";
+    btnRead.onclick = () => {
+      if (!userConfig.ignoredMissing[item.serie]) userConfig.ignoredMissing[item.serie] = [];
+      if (!userConfig.ignoredMissing[item.serie].includes(item.tomeNum)) {
+        userConfig.ignoredMissing[item.serie].push(item.tomeNum);
+      }
+      saveConfigToDrive();
+      computeMissingTomes();
+      updateDashboard();
+      closeModal();
+      if (currentSerie) openSerieDetail(currentSerie);
+      renderSeriesGrid("all");
+    };
   }
 
   document.getElementById("album-modal").classList.remove("hidden");

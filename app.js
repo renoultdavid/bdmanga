@@ -191,6 +191,16 @@ function loadSavedSettings() {
 async function onLoginSuccess() {
   document.getElementById("login-screen").classList.add("hidden");
   document.getElementById("app-shell").classList.remove("hidden");
+
+  const cached = localStorage.getItem("bdmanga_library_cache");
+  if (cached) {
+    try {
+      library = JSON.parse(cached);
+      updateDashboard();
+      renderSeriesGrid("all");
+      return;
+    } catch {}
+  }
   await scanGoogleDrive();
 }
 
@@ -243,6 +253,7 @@ async function scanGoogleDrive() {
     }
 
     computeMissingTomes();
+    localStorage.setItem("bdmanga_library_cache", JSON.stringify(library));
     updateDashboard();
     renderSeriesGrid("all");
     document.getElementById("settings-status").textContent = `Scan terminé : ${library.albums.length} albums trouvés.`;
@@ -261,8 +272,21 @@ async function scanCategoryFolder(rootId, category) {
 
   for (const folder of folders) {
     const files = await listFolderChildren(folder.id);
-    const validFiles = files.filter(f => /\.(cbz|pdf)$/i.test(f.name));
+    const validFiles = files.filter(f => /\.(cbz|cbr|pdf)$/i.test(f.name));
     if (validFiles.length === 0) continue;
+
+    // Indexer les images légères (.jpg, .png, .webp) présentes dans le dossier
+    const imageFiles = files.filter(f => /\.(jpe?g|png|webp)$/i.test(f.name));
+    const imageByBase = {};
+    const imageByTome = {};
+    for (const img of imageFiles) {
+      const base = img.name.replace(/\.(jpe?g|png|webp)$/i, "").toLowerCase();
+      if (img.thumbnailLink) {
+        imageByBase[base] = img.thumbnailLink;
+        const tNum = extractTomeNumber(img.name);
+        if (tNum !== null) imageByTome[tNum] = img.thumbnailLink;
+      }
+    }
 
     if (!library.series[folder.name]) {
       library.series[folder.name] = { name: folder.name, category, tomes: [], missing: [] };
@@ -270,7 +294,9 @@ async function scanCategoryFolder(rootId, category) {
 
     for (const file of validFiles) {
       const tomeNum = extractTomeNumber(file.name);
-      const format = file.name.toLowerCase().endsWith(".pdf") ? "PDF" : "CBZ";
+      const format = file.name.toLowerCase().endsWith(".pdf") ? "PDF" : (file.name.toLowerCase().endsWith(".cbr") ? "CBR" : "CBZ");
+      const baseName = file.name.replace(/\.(cbz|cbr|pdf)$/i, "").toLowerCase();
+      const driveImage = imageByBase[baseName] || (tomeNum !== null ? imageByTome[tomeNum] : null);
       const cachedThumb = await getCachedCover(file.id);
       const album = {
         id: file.id,
@@ -279,7 +305,7 @@ async function scanCategoryFolder(rootId, category) {
         category,
         tomeNum,
         format,
-        thumbnail: cachedThumb || file.thumbnailLink || null,
+        thumbnail: driveImage || cachedThumb || file.thumbnailLink || null,
         createdTime: file.createdTime,
         owned: true
       };
@@ -407,61 +433,8 @@ function openSerieDetail(serie) {
   const grid = document.getElementById("serie-tomes-grid");
   grid.innerHTML = "";
 
-  const btnFetch = document.getElementById("btn-fetch-covers");
-  btnFetch.disabled = false;
-  btnFetch.textContent = "🖼️ Charger les couvertures";
-  btnFetch.onclick = () => fetchCoversForSerie(serie);
-
   const combined = [...serie.tomes, ...serie.missing].sort((a, b) => (a.tomeNum || 9999) - (b.tomeNum || 9999));
   combined.forEach(item => grid.appendChild(createCoverCard(item)));
-}
-
-async function fetchCoversForSerie(serie) {
-  const btn = document.getElementById("btn-fetch-covers");
-  btn.disabled = true;
-  const toFetch = serie.tomes.filter(t => !t.thumbnail);
-  let done = 0;
-
-  for (const album of toFetch) {
-    done++;
-    btn.textContent = `⏳ ${done}/${toFetch.length}...`;
-    try {
-      const res = await fetch(`https://www.googleapis.com/drive/v3/files/${album.id}?alt=media`, {
-        headers: { Authorization: "Bearer " + accessToken }
-      });
-      const buf = await res.arrayBuffer();
-      let dataUrl = null;
-
-      if (album.format === "CBZ") {
-        const zip = await JSZip.loadAsync(buf);
-        const firstImg = Object.keys(zip.files)
-          .filter(n => /\.(jpe?g|png|webp)$/i.test(n) && !n.startsWith("__MACOSX"))
-          .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }))[0];
-        if (firstImg) {
-          const blob = await zip.files[firstImg].async("blob");
-          const img = await createImageBitmap(blob);
-          dataUrl = resizeImageToCover(img);
-        }
-      } else {
-        const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
-        const page = await pdf.getPage(1);
-        const vp = page.getViewport({ scale: 0.5 });
-        const canvas = document.createElement("canvas");
-        canvas.width = vp.width;
-        canvas.height = vp.height;
-        await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
-        dataUrl = resizeImageToCover(canvas);
-      }
-
-      if (dataUrl) {
-        album.thumbnail = dataUrl;
-        await saveCachedCover(album.id, dataUrl);
-      }
-    } catch (e) { console.warn("Cover skip:", album.name, e); }
-  }
-
-  openSerieDetail(serie);
-  updateDashboard();
 }
 
 function extractAlbumTitle(filename, serieName) {
@@ -513,13 +486,16 @@ function openAlbumModal(item) {
     : `<span style="color:var(--text-muted);padding:12px;text-align:center">${escapeHtml(item.serie)}</span>`;
 
   const btnRead = document.getElementById("btn-read-album");
-  if (item.owned) {
+  if (item.owned && item.format !== "CBR") {
     btnRead.disabled = false;
     btnRead.textContent = "📖 Lire cet album";
     btnRead.onclick = () => {
       closeModal();
       openReader(item);
     };
+  } else if (item.owned && item.format === "CBR") {
+    btnRead.disabled = true;
+    btnRead.textContent = "Format .CBR (convertir en .CBZ pour lire)";
   } else {
     btnRead.disabled = true;
     btnRead.textContent = "Album non disponible sur Drive";

@@ -27,6 +27,8 @@ const SERIE_STATUS = {
   "20th Century Boys": "Série finie",
   "Achille Talon": "Série finie",
   "Adèle Blanc Sec": "Série finie",
+  "Akira": "Série finie",
+  "Arsène Lupin": "Série finie",
   "Assassination Classroom": "Série finie",
   "Achille Talon (Les impétueuses tribulations d')": "Série en cours"
 };

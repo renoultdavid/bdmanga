@@ -343,7 +343,7 @@ async function scanCategoryFolder(rootId, category) {
 
 function extractTomeRange(filename) {
   const clean = filename.replace(/\.(cbz|cbr|pdf)$/i, "");
-  // Détecter une plage : T01-02, T01-T02, Tome 1-3
+  // 1. Plage avec tiret : T01-02, T01-T02, Tome 1-3
   const rangeMatch = clean.match(/(?:tome|t\.?|vol\.?|v\.?|#)\s*0*(\d{1,4})\s*[-–]\s*(?:tome|t\.?|vol\.?|v\.?|#)?\s*0*(\d{1,4})(?!\w)/i);
   if (rangeMatch) {
     const start = parseInt(rangeMatch[1], 10);
@@ -353,6 +353,12 @@ function extractTomeRange(filename) {
       for (let i = start; i <= end; i++) arr.push(i);
       return arr;
     }
+  }
+  // 2. Liste séparée par des espaces : T01 02 03, T10 11 12
+  const listMatch = clean.match(/(?:tome|t\.?|vol\.?|v\.?|#)\s*0*(\d{1,4}(?:\s+0*\d{1,4})+)(?!\w)/i);
+  if (listMatch) {
+    const nums = listMatch[1].trim().split(/\s+/).map(n => parseInt(n, 10));
+    if (nums.length > 1 && nums.length <= 10) return nums;
   }
   const single = extractTomeNumber(filename);
   return single !== null ? [single] : [];
@@ -455,9 +461,12 @@ function renderSeriesGrid(filter, searchQuery = "") {
   }
 
   list.forEach(serie => {
-    const mainOwned = serie.tomes
-      .filter(t => t.tomeNum !== null)
-      .reduce((acc, t) => acc + (t.tomeRange && t.tomeRange.length > 0 ? t.tomeRange.length : 1), 0);
+    const mainNums = new Set();
+    serie.tomes.forEach(t => {
+      if (t.tomeRange && t.tomeRange.length > 0) t.tomeRange.forEach(n => mainNums.add(n));
+      else if (t.tomeNum !== null) mainNums.add(t.tomeNum);
+    });
+    const mainOwned = mainNums.size;
     const hsCount = serie.tomes.filter(t => t.tomeNum === null).length;
     const total = mainOwned + serie.missing.length;
     const isComplete = serie.missing.length === 0;

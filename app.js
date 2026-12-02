@@ -1,0 +1,519 @@
+const CLIENT_ID = "928099353567-a0o1plo44i3hbm6lql1hp1mosnbcspur.apps.googleusercontent.com";
+const SCOPES = "https://www.googleapis.com/auth/drive.readonly";
+
+// Configuration PDF.js
+if (window.pdfjsLib) {
+  pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+}
+
+let tokenClient = null;
+let accessToken = null;
+let library = {
+  series: {}, // { "Nom Série": { name, category, tomes: [...], missing: [...] } }
+  albums: []  // Liste plate de tous les albums possédés
+};
+
+let readerState = {
+  type: null, // 'cbz' | 'pdf'
+  pages: [],  // Pour CBZ: array de Blob URLs
+  pdfDoc: null,
+  currentPage: 1,
+  totalPages: 0,
+  isMangaDirection: false // false = G->D, true = D->G
+};
+
+// --- INITIALISATION ---
+window.addEventListener("DOMContentLoaded", () => {
+  loadSavedSettings();
+  bindEvents();
+  initGoogleAuth();
+});
+
+function initGoogleAuth() {
+  if (typeof google === "undefined" || !google.accounts) {
+    setTimeout(initGoogleAuth, 300);
+    return;
+  }
+  tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: CLIENT_ID,
+    scope: SCOPES,
+    callback: (resp) => {
+      if (resp.error) {
+        document.getElementById("login-status").textContent = "Erreur de connexion : " + resp.error;
+        return;
+      }
+      accessToken = resp.access_token;
+      onLoginSuccess();
+    }
+  });
+}
+
+function bindEvents() {
+  document.getElementById("btn-google-login").addEventListener("click", () => {
+    if (!tokenClient) return;
+    document.getElementById("login-status").textContent = "Connexion en cours...";
+    tokenClient.requestAccessToken({ prompt: "" });
+  });
+
+  document.getElementById("btn-logout").addEventListener("click", () => {
+    accessToken = null;
+    document.getElementById("app-shell").classList.add("hidden");
+    document.getElementById("login-screen").classList.remove("hidden");
+    document.getElementById("login-status").textContent = "";
+  });
+
+  document.getElementById("btn-sync-drive").addEventListener("click", scanGoogleDrive);
+  document.getElementById("btn-save-settings").addEventListener("click", () => {
+    const bd = document.getElementById("input-bd-folder").value.trim();
+    const manga = document.getElementById("input-manga-folder").value.trim();
+    localStorage.setItem("bdmanga_folder_bd", bd);
+    localStorage.setItem("bdmanga_folder_manga", manga);
+    document.getElementById("settings-status").textContent = "Enregistré ! Scan en cours...";
+    scanGoogleDrive();
+  });
+
+  // Navigation sidebar
+  document.querySelectorAll(".nav-item").forEach(btn => {
+    btn.addEventListener("click", () => {
+      switchView(btn.dataset.view);
+      document.getElementById("sidebar").classList.remove("open");
+    });
+  });
+
+  document.querySelectorAll(".stat-tile").forEach(tile => {
+    tile.addEventListener("click", () => switchView(tile.dataset.goto));
+  });
+
+  document.getElementById("btn-toggle-sidebar").addEventListener("click", () => {
+    document.getElementById("sidebar").classList.toggle("open");
+  });
+
+  document.getElementById("btn-back-series").addEventListener("click", () => switchView("series"));
+
+  // Recherche
+  document.getElementById("search-input").addEventListener("input", (e) => {
+    const q = e.target.value.toLowerCase().trim();
+    if (!q) {
+      renderSeriesGrid("all");
+      return;
+    }
+    switchView("series");
+    renderSeriesGrid("all", q);
+  });
+
+  // Modale
+  document.getElementById("btn-close-modal").addEventListener("click", closeModal);
+  document.querySelector(".modal-backdrop").addEventListener("click", closeModal);
+
+  // Visionneuse
+  document.getElementById("btn-close-reader").addEventListener("click", closeReader);
+  document.getElementById("btn-prev-page").addEventListener("click", () => {
+    readerState.isMangaDirection ? nextPage() : prevPage();
+  });
+  document.getElementById("btn-next-page").addEventListener("click", () => {
+    readerState.isMangaDirection ? prevPage() : nextPage();
+  });
+  document.getElementById("btn-reader-direction").addEventListener("click", () => {
+    readerState.isMangaDirection = !readerState.isMangaDirection;
+    document.getElementById("btn-reader-direction").textContent =
+      readerState.isMangaDirection ? "⬅ Manga (D→G)" : "➡ BD (G→D)";
+  });
+
+  // Clavier dans la visionneuse
+  window.addEventListener("keydown", (e) => {
+    if (document.getElementById("reader-overlay").classList.contains("hidden")) return;
+    if (e.key === "Escape") closeReader();
+    if (e.key === "ArrowRight") readerState.isMangaDirection ? prevPage() : nextPage();
+    if (e.key === "ArrowLeft") readerState.isMangaDirection ? nextPage() : prevPage();
+  });
+
+  // Swipe tactile tablette
+  let touchStartX = 0;
+  const stage = document.getElementById("reader-stage");
+  stage.addEventListener("touchstart", e => { touchStartX = e.changedTouches[0].screenX; }, { passive: true });
+  stage.addEventListener("touchend", e => {
+    const diff = e.changedTouches[0].screenX - touchStartX;
+    if (Math.abs(diff) > 50) {
+      if (diff < 0) readerState.isMangaDirection ? prevPage() : nextPage();
+      else readerState.isMangaDirection ? nextPage() : prevPage();
+    }
+  }, { passive: true });
+}
+
+function loadSavedSettings() {
+  const bd = localStorage.getItem("bdmanga_folder_bd") || "Bande dessinée";
+  const manga = localStorage.getItem("bdmanga_folder_manga") || "Mangas";
+  document.getElementById("input-bd-folder").value = bd;
+  document.getElementById("input-manga-folder").value = manga;
+}
+
+async function onLoginSuccess() {
+  document.getElementById("login-screen").classList.add("hidden");
+  document.getElementById("app-shell").classList.remove("hidden");
+  await scanGoogleDrive();
+}
+
+// --- API GOOGLE DRIVE ---
+async function driveFetch(url) {
+  const res = await fetch(url, {
+    headers: { Authorization: "Bearer " + accessToken }
+  });
+  if (!res.ok) throw new Error("Erreur Drive API: " + res.status);
+  return res.json();
+}
+
+async function findFolderByName(name) {
+  const q = encodeURIComponent(`name = '${name.replace(/'/g, "\\'")}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`);
+  const data = await driveFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)`);
+  return data.files && data.files.length > 0 ? data.files[0] : null;
+}
+
+async function listFolderChildren(folderId) {
+  let allFiles = [];
+  let pageToken = "";
+  do {
+    const q = encodeURIComponent(`'${folderId}' in parents and trashed = false`);
+    const url = `https://www.googleapis.com/drive/v3/files?q=${q}&pageSize=1000&fields=nextPageToken,files(id,name,mimeType,thumbnailLink,createdTime)${pageToken ? "&pageToken=" + pageToken : ""}`;
+    const data = await driveFetch(url);
+    if (data.files) allFiles = allFiles.concat(data.files);
+    pageToken = data.nextPageToken || "";
+  } while (pageToken);
+  return allFiles;
+}
+
+async function scanGoogleDrive() {
+  const syncBtn = document.getElementById("btn-sync-drive");
+  syncBtn.textContent = "⏳ Scan...";
+  syncBtn.disabled = true;
+
+  library = { series: {}, albums: [] };
+
+  const bdFolderName = document.getElementById("input-bd-folder").value.trim();
+  const mangaFolderName = document.getElementById("input-manga-folder").value.trim();
+
+  try {
+    if (bdFolderName) {
+      const bdRoot = await findFolderByName(bdFolderName);
+      if (bdRoot) await scanCategoryFolder(bdRoot.id, "BD");
+    }
+    if (mangaFolderName) {
+      const mangaRoot = await findFolderByName(mangaFolderName);
+      if (mangaRoot) await scanCategoryFolder(mangaRoot.id, "Manga");
+    }
+
+    computeMissingTomes();
+    updateDashboard();
+    renderSeriesGrid("all");
+    document.getElementById("settings-status").textContent = `Scan terminé : ${library.albums.length} albums trouvés.`;
+  } catch (err) {
+    console.error(err);
+    alert("Erreur lors du scan Google Drive : " + err.message);
+  } finally {
+    syncBtn.textContent = "↻ Actualiser";
+    syncBtn.disabled = false;
+  }
+}
+
+async function scanCategoryFolder(rootId, category) {
+  const serieFolders = await listFolderChildren(rootId);
+  const folders = serieFolders.filter(f => f.mimeType === "application/vnd.google-apps.folder");
+
+  for (const folder of folders) {
+    const files = await listFolderChildren(folder.id);
+    const validFiles = files.filter(f => /\.(cbz|pdf)$/i.test(f.name));
+    if (validFiles.length === 0) continue;
+
+    if (!library.series[folder.name]) {
+      library.series[folder.name] = { name: folder.name, category, tomes: [], missing: [] };
+    }
+
+    for (const file of validFiles) {
+      const tomeNum = extractTomeNumber(file.name);
+      const format = file.name.toLowerCase().endsWith(".pdf") ? "PDF" : "CBZ";
+      const album = {
+        id: file.id,
+        name: file.name,
+        serie: folder.name,
+        category,
+        tomeNum,
+        format,
+        thumbnail: file.thumbnailLink || null,
+        createdTime: file.createdTime,
+        owned: true
+      };
+      library.series[folder.name].tomes.push(album);
+      library.albums.push(album);
+    }
+
+    library.series[folder.name].tomes.sort((a, b) => (a.tomeNum || 9999) - (b.tomeNum || 9999));
+  }
+}
+
+function extractTomeNumber(filename) {
+  const match = filename.match(/(?:tome|t|vol|v|#|\s|^)0*(\d{1,4})(?:\D|$)/i);
+  return match ? parseInt(match[1], 10) : null;
+}
+
+function computeMissingTomes() {
+  for (const serie of Object.values(library.series)) {
+    const nums = serie.tomes.map(t => t.tomeNum).filter(n => n !== null);
+    if (nums.length === 0) continue;
+    const maxTome = Math.max(...nums);
+    const ownedSet = new Set(nums);
+    serie.missing = [];
+    for (let i = 1; i <= maxTome; i++) {
+      if (!ownedSet.has(i)) {
+        serie.missing.push({
+          serie: serie.name,
+          category: serie.category,
+          tomeNum: i,
+          owned: false
+        });
+      }
+    }
+  }
+}
+
+// --- AFFICHAGE & NAVIGATION ---
+function switchView(viewName) {
+  document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+  document.querySelectorAll(".nav-item").forEach(n => n.classList.remove("active"));
+
+  const navBtn = document.querySelector(`.nav-item[data-view="${viewName}"]`);
+  if (navBtn) navBtn.classList.add("active");
+
+  if (viewName === "bd" || viewName === "manga" || viewName === "series" || viewName === "missing") {
+    document.getElementById("view-series").classList.add("active");
+    const titles = {
+      series: "📚 Toutes les séries",
+      bd: "💬 Bandes Dessinées",
+      manga: "⛩️ Mangas",
+      missing: "🌑 Séries avec tomes manquants"
+    };
+    document.getElementById("series-view-title").textContent = titles[viewName];
+    renderSeriesGrid(viewName);
+  } else {
+    document.getElementById("view-" + viewName).classList.add("active");
+  }
+}
+
+function updateDashboard() {
+  const bdCount = library.albums.filter(a => a.category === "BD").length;
+  const mangaCount = library.albums.filter(a => a.category === "Manga").length;
+  const missingCount = Object.values(library.series).reduce((acc, s) => acc + s.missing.length, 0);
+
+  document.getElementById("stat-albums").textContent = library.albums.length;
+  document.getElementById("stat-bd").textContent = bdCount;
+  document.getElementById("stat-manga").textContent = mangaCount;
+  document.getElementById("stat-missing").textContent = missingCount;
+
+  const recent = [...library.albums]
+    .sort((a, b) => new Date(b.createdTime) - new Date(a.createdTime))
+    .slice(0, 18);
+
+  const recentGrid = document.getElementById("recent-grid");
+  recentGrid.innerHTML = "";
+  recent.forEach(album => recentGrid.appendChild(createCoverCard(album)));
+}
+
+function renderSeriesGrid(filter, searchQuery = "") {
+  const grid = document.getElementById("series-grid");
+  grid.innerHTML = "";
+
+  const list = Object.values(library.series)
+    .filter(s => {
+      if (filter === "bd" && s.category !== "BD") return false;
+      if (filter === "manga" && s.category !== "Manga") return false;
+      if (filter === "missing" && s.missing.length === 0) return false;
+      if (searchQuery && !s.name.toLowerCase().includes(searchQuery)) return false;
+      return true;
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  if (list.length === 0) {
+    grid.innerHTML = `<p style="color:var(--text-muted)">Aucune série trouvée. Vérifie tes dossiers dans "Dossiers Drive".</p>`;
+    return;
+  }
+
+  list.forEach(serie => {
+    const card = document.createElement("div");
+    card.className = "serie-card";
+    card.innerHTML = `
+      <div class="serie-card-title">${escapeHtml(serie.name)}</div>
+      <div class="serie-card-meta">
+        <span>${serie.tomes.length} tome(s)</span>
+        <span>${serie.missing.length > 0 ? "🌑 " + serie.missing.length + " manquant(s)" : "✅ Complète"}</span>
+      </div>
+    `;
+    card.addEventListener("click", () => openSerieDetail(serie));
+    grid.appendChild(card);
+  });
+}
+
+function openSerieDetail(serie) {
+  document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+  document.getElementById("view-serie-detail").classList.add("active");
+  document.getElementById("serie-detail-title").textContent = serie.name;
+  document.getElementById("serie-detail-badge").textContent = serie.category;
+
+  const grid = document.getElementById("serie-tomes-grid");
+  grid.innerHTML = "";
+
+  const combined = [...serie.tomes, ...serie.missing].sort((a, b) => (a.tomeNum || 9999) - (b.tomeNum || 9999));
+  combined.forEach(item => grid.appendChild(createCoverCard(item)));
+}
+
+function createCoverCard(item) {
+  const card = document.createElement("div");
+  card.className = "cover-card" + (item.owned ? "" : " is-missing");
+
+  const thumbHtml = item.thumbnail
+    ? `<img src="${item.thumbnail}" alt="" loading="lazy">`
+    : `<span style="font-size:0.8rem;color:var(--text-muted)">${escapeHtml(item.serie)}<br>Tome ${item.tomeNum || "?"}</span>`;
+
+  card.innerHTML = `
+    <div class="cover-thumb">
+      ${thumbHtml}
+      ${item.owned ? `<span class="cover-badge-format">${item.format}</span>` : ""}
+    </div>
+    <div class="cover-title">${escapeHtml(item.serie)}</div>
+    <div class="cover-sub">${item.tomeNum ? "Tome " + item.tomeNum : escapeHtml(item.name)}</div>
+  `;
+
+  card.addEventListener("click", () => openAlbumModal(item));
+  return card;
+}
+
+// --- MODALE ALBUM ---
+function openAlbumModal(item) {
+  document.getElementById("modal-album-title").textContent = `${item.serie}${item.tomeNum ? " — Tome " + item.tomeNum : ""}`;
+  document.getElementById("modal-serie-name").textContent = item.serie;
+  document.getElementById("modal-tome-num").textContent = item.tomeNum || "—";
+  document.getElementById("modal-category").textContent = item.category;
+  document.getElementById("modal-format").textContent = item.owned ? item.format : "Non possédé";
+  document.getElementById("modal-status").textContent = item.owned ? "✅ Dans ta bibliothèque" : "🌑 Manquant";
+  document.getElementById("modal-filename").textContent = item.owned ? item.name : "—";
+
+  const coverBox = document.getElementById("modal-cover-box");
+  coverBox.innerHTML = item.thumbnail
+    ? `<img src="${item.thumbnail}" alt="">`
+    : `<span style="color:var(--text-muted);padding:12px;text-align:center">${escapeHtml(item.serie)}</span>`;
+
+  const btnRead = document.getElementById("btn-read-album");
+  if (item.owned) {
+    btnRead.disabled = false;
+    btnRead.textContent = "📖 Lire cet album";
+    btnRead.onclick = () => {
+      closeModal();
+      openReader(item);
+    };
+  } else {
+    btnRead.disabled = true;
+    btnRead.textContent = "Album non disponible sur Drive";
+  }
+
+  document.getElementById("album-modal").classList.remove("hidden");
+}
+
+function closeModal() {
+  document.getElementById("album-modal").classList.add("hidden");
+}
+
+// --- VISIONNEUSE CBZ & PDF ---
+async function openReader(album) {
+  const overlay = document.getElementById("reader-overlay");
+  const loader = document.getElementById("reader-loader");
+  const imgEl = document.getElementById("reader-img");
+  const pdfCanvas = document.getElementById("reader-pdf-canvas");
+
+  overlay.classList.remove("hidden");
+  loader.classList.remove("hidden");
+  imgEl.classList.add("hidden");
+  pdfCanvas.classList.add("hidden");
+
+  document.getElementById("reader-title").textContent = `${album.serie} ${album.tomeNum ? "- T" + album.tomeNum : ""}`;
+  readerState.isMangaDirection = (album.category === "Manga");
+  document.getElementById("btn-reader-direction").textContent =
+    readerState.isMangaDirection ? "⬅ Manga (D→G)" : "➡ BD (G→D)";
+
+  try {
+    const res = await fetch(`https://www.googleapis.com/drive/v3/files/${album.id}?alt=media`, {
+      headers: { Authorization: "Bearer " + accessToken }
+    });
+    const arrayBuffer = await res.arrayBuffer();
+
+    if (album.format === "CBZ") {
+      readerState.type = "cbz";
+      const zip = await JSZip.loadAsync(arrayBuffer);
+      const imageFiles = Object.keys(zip.files)
+        .filter(name => /\.(jpe?g|png|webp|gif)$/i.test(name) && !name.startsWith("__MACOSX"))
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }));
+
+      readerState.pages = [];
+      for (const name of imageFiles) {
+        const blob = await zip.files[name].async("blob");
+        readerState.pages.push(URL.createObjectURL(blob));
+      }
+      readerState.totalPages = readerState.pages.length;
+      readerState.currentPage = 1;
+      loader.classList.add("hidden");
+      imgEl.classList.remove("hidden");
+      renderCurrentPage();
+    } else {
+      readerState.type = "pdf";
+      readerState.pdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      readerState.totalPages = readerState.pdfDoc.numPages;
+      readerState.currentPage = 1;
+      loader.classList.add("hidden");
+      pdfCanvas.classList.remove("hidden");
+      renderCurrentPage();
+    }
+  } catch (err) {
+    loader.textContent = "Erreur de chargement : " + err.message;
+  }
+}
+
+async function renderCurrentPage() {
+  document.getElementById("reader-page-info").textContent = `${readerState.currentPage} / ${readerState.totalPages}`;
+
+  if (readerState.type === "cbz") {
+    document.getElementById("reader-img").src = readerState.pages[readerState.currentPage - 1];
+  } else if (readerState.type === "pdf") {
+    const page = await readerState.pdfDoc.getPage(readerState.currentPage);
+    const canvas = document.getElementById("reader-pdf-canvas");
+    const ctx = canvas.getContext("2d");
+    const viewport = page.getViewport({ scale: 1.6 });
+    canvas.height = viewport.height;
+    canvas.width = viewport.width;
+    await page.render({ canvasContext: ctx, viewport }).promise;
+  }
+}
+
+function nextPage() {
+  if (readerState.currentPage < readerState.totalPages) {
+    readerState.currentPage++;
+    renderCurrentPage();
+  }
+}
+
+function prevPage() {
+  if (readerState.currentPage > 1) {
+    readerState.currentPage--;
+    renderCurrentPage();
+  }
+}
+
+function closeReader() {
+  document.getElementById("reader-overlay").classList.add("hidden");
+  if (readerState.type === "cbz") {
+    readerState.pages.forEach(url => URL.revokeObjectURL(url));
+  }
+  readerState.pages = [];
+  readerState.pdfDoc = null;
+}
+
+function escapeHtml(str) {
+  if (!str) return "";
+  return str.replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+}
+

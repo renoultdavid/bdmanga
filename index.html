@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#1d2025">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>BDManga — Ma Bibliothèque</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css">
+  <!-- Librairies pour lire les CBZ (ZIP) et PDF directement dans le navigateur -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- Google Identity Services -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+
+  <!-- ÉCRAN DE CONNEXION PRIVÉ -->
+  <div id="login-screen" class="login-screen">
+    <div class="login-card">
+      <div class="brand-logo">
+        <span class="logo-bd">BD</span><span class="logo-manga">MANGA</span>
+        <span class="logo-badge">Privé</span>
+      </div>
+      <p class="login-subtitle">Ta bibliothèque personnelle de Bandes Dessinées &amp; Mangas connectée à Google Drive.</p>
+      <button id="btn-google-login" class="btn-google">
+        <svg viewBox="0 0 24 24" width="20" height="20">
+          <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+          <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+          <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+          <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+        </svg>
+        Se connecter avec Google
+      </button>
+      <p id="login-status" class="login-status"></p>
+    </div>
+  </div>
+
+  <!-- APPLICATION PRINCIPALE -->
+  <div id="app-shell" class="app-shell hidden">
+    <!-- BARRE SUPÉRIEURE -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="btn-toggle-sidebar" class="icon-btn mobile-only" aria-label="Menu">☰</button>
+        <div class="brand-mini">
+          <span class="logo-bd">BD</span><span class="logo-manga">MANGA</span>
+        </div>
+        <button id="btn-sync-drive" class="btn-sync" title="Actualiser depuis Google Drive">
+          ↻ Actualiser
+        </button>
+      </div>
+      <div class="topbar-search">
+        <input type="search" id="search-input" placeholder="Rechercher une série, un tome..." autocomplete="off">
+      </div>
+      <div class="topbar-right">
+        <span id="user-name" class="user-name"></span>
+        <button id="btn-logout" class="btn-logout" title="Déconnexion">Déconnexion</button>
+      </div>
+    </header>
+
+    <div class="main-layout">
+      <!-- BARRE LATÉRALE FAÇON BDGEST -->
+      <aside id="sidebar" class="sidebar">
+        <div class="sidebar-user">
+          <div class="avatar" id="user-avatar">B</div>
+          <div>
+            <div class="sidebar-welcome">Bienvenue</div>
+            <div class="sidebar-username" id="sidebar-username">Collection</div>
+          </div>
+        </div>
+        <nav class="sidebar-nav">
+          <button class="nav-item active" data-view="dashboard">🏠 Accueil</button>
+          <button class="nav-item" data-view="series">📚 Séries</button>
+          <button class="nav-item" data-view="bd">💬 Bandes Dessinées</button>
+          <button class="nav-item" data-view="manga">⛩️ Mangas</button>
+          <button class="nav-item" data-view="missing">🌑 Manquants</button>
+          <div class="nav-divider"></div>
+          <button class="nav-item" data-view="settings">⚙️ Dossiers Drive</button>
+        </nav>
+      </aside>
+
+      <!-- CONTENU PRINCIPAL -->
+      <main class="content-area">
+        <!-- VUE TABLEAU DE BORD -->
+        <section id="view-dashboard" class="view active">
+          <h2 class="page-title">🏠 Tableau de bord de la collection</h2>
+          <div class="stats-grid">
+            <div class="stat-tile tile-green" data-goto="series">
+              <div class="stat-num" id="stat-albums">0</div>
+              <div class="stat-label">Albums possédés</div>
+            </div>
+            <div class="stat-tile tile-blue" data-goto="bd">
+              <div class="stat-num" id="stat-bd">0</div>
+              <div class="stat-label">Bandes Dessinées</div>
+            </div>
+            <div class="stat-tile tile-red" data-goto="manga">
+              <div class="stat-num" id="stat-manga">0</div>
+              <div class="stat-label">Mangas</div>
+            </div>
+            <div class="stat-tile tile-orange" data-goto="missing">
+              <div class="stat-num" id="stat-missing">0</div>
+              <div class="stat-label">Tomes manquants</div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h3>Derniers ajouts dans ma bibliothèque</h3>
+            </div>
+            <div id="recent-grid" class="covers-grid"></div>
+          </div>
+        </section>
+
+        <!-- VUE LISTE DES SÉRIES -->
+        <section id="view-series" class="view">
+          <div class="view-header">
+            <h2 class="page-title" id="series-view-title">📚 Toutes les séries</h2>
+          </div>
+          <div id="series-grid" class="series-grid"></div>
+        </section>
+
+        <!-- VUE DÉTAIL D'UNE SÉRIE (AVEC COUVERTURES DANS L'OMBRE) -->
+        <section id="view-serie-detail" class="view">
+          <div class="view-header">
+            <button id="btn-back-series" class="btn-secondary">← Retour aux séries</button>
+            <h2 class="page-title" id="serie-detail-title">Série</h2>
+            <span id="serie-detail-badge" class="badge-cat"></span>
+          </div>
+          <div id="serie-tomes-grid" class="covers-grid"></div>
+        </section>
+
+        <!-- VUE PARAMÈTRES DOSSIERS DRIVE -->
+        <section id="view-settings" class="view">
+          <h2 class="page-title">⚙️ Configuration des dossiers Google Drive</h2>
+          <div class="panel settings-panel">
+            <p>Indique le nom exact (ou l'ID) de tes deux dossiers principaux sur Google Drive :</p>
+            <div class="form-group">
+              <label for="input-bd-folder">Dossier Bandes Dessinées :</label>
+              <input type="text" id="input-bd-folder" value="Bande dessinée" placeholder="Ex: Bande dessinée">
+            </div>
+            <div class="form-group">
+              <label for="input-manga-folder">Dossier Mangas :</label>
+              <input type="text" id="input-manga-folder" value="Mangas" placeholder="Ex: Mangas">
+            </div>
+            <button id="btn-save-settings" class="btn-primary">Enregistrer et scanner Google Drive</button>
+            <p id="settings-status" class="status-msg"></p>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODALE FICHE ALBUM FAÇON BDGEST -->
+  <div id="album-modal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-album-title">Titre de l'album</h3>
+        <button id="btn-close-modal" class="icon-btn">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-cover-col">
+          <div id="modal-cover-box" class="modal-cover-box"></div>
+          <button id="btn-read-album" class="btn-read">📖 Lire cet album</button>
+        </div>
+        <div class="modal-info-col">
+          <div class="info-row"><span>Série :</span> <strong id="modal-serie-name"></strong></div>
+          <div class="info-row"><span>Tome :</span> <strong id="modal-tome-num"></strong></div>
+          <div class="info-row"><span>Catégorie :</span> <strong id="modal-category"></strong></div>
+          <div class="info-row"><span>Format :</span> <strong id="modal-format"></strong></div>
+          <div class="info-row"><span>Statut :</span> <strong id="modal-status"></strong></div>
+          <div class="info-row"><span>Fichier Drive :</span> <code id="modal-filename"></code></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- VISIONNEUSE PLEIN ÉCRAN (CBZ & PDF) -->
+  <div id="reader-overlay" class="reader-overlay hidden">
+    <div class="reader-topbar">
+      <button id="btn-close-reader" class="btn-reader-ctrl">✕ Fermer</button>
+      <div id="reader-title" class="reader-title">Lecture...</div>
+      <div class="reader-controls">
+        <button id="btn-reader-direction" class="btn-reader-ctrl" title="Sens de lecture">➡ BD (G→D)</button>
+        <span id="reader-page-info" class="reader-page-info">0 / 0</span>
+      </div>
+    </div>
+    <div id="reader-stage" class="reader-stage">
+      <div id="reader-loader" class="reader-loader">Chargement depuis Google Drive...</div>
+      <img id="reader-img" class="reader-canvas hidden" alt="Page">
+      <canvas id="reader-pdf-canvas" class="reader-canvas hidden"></canvas>
+      <button id="btn-prev-page" class="reader-nav reader-prev" aria-label="Page précédente">‹</button>
+      <button id="btn-next-page" class="reader-nav reader-next" aria-label="Page suivante">›</button>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
+

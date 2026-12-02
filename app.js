@@ -52,7 +52,7 @@ async function saveCachedCover(fileId, dataUrl) {
     const db = await openCoverDB();
     const tx = db.transaction("covers", "readwrite");
     tx.objectStore("covers").put(dataUrl, fileId);
-  } catch {}
+  } catch { }
 }
 
 function resizeImageToCover(imgOrCanvas) {
@@ -208,7 +208,7 @@ async function onLoginSuccess() {
       updateDashboard();
       renderSeriesGrid("all");
       return;
-    } catch {}
+    } catch { }
   }
   await scanGoogleDrive();
 }
@@ -601,9 +601,9 @@ async function openReader(album) {
     } else if (album.format === "CBR") {
       readerState.type = "cbz"; // Même rendu image par image
       const { Archive } = await import("https://cdn.jsdelivr.net/npm/libarchive.js@2.0.2/dist/libarchive.js");
-      Archive.init({
-        workerUrl: "https://cdn.jsdelivr.net/npm/libarchive.js@2.0.2/dist/worker-bundle.js"
-      });
+      const workerCode = await fetch("https://cdn.jsdelivr.net/npm/libarchive.js@2.0.2/dist/worker-bundle.js").then(r => r.text());
+      const workerBlobUrl = URL.createObjectURL(new Blob([workerCode], { type: "application/javascript" }));
+      Archive.init({ workerUrl: workerBlobUrl });
       const cbrFile = new File([arrayBuffer], album.name, { type: "application/x-rar-compressed" });
       const archive = await Archive.open(cbrFile);
       const extracted = await archive.extractFiles();

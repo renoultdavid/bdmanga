@@ -524,19 +524,24 @@ function switchView(viewName) {
   }
 }
 
+function getAlbumWeight(album) {
+  return (album.tomeRange && album.tomeRange.length > 0) ? album.tomeRange.length : 1;
+}
+
 function updateDashboard() {
-  const bdCount = library.albums.filter(a => a.category === "BD").length;
-  const mangaCount = library.albums.filter(a => a.category === "Manga").length;
+  const totalOwned = library.albums.reduce((acc, a) => acc + getAlbumWeight(a), 0);
+  const bdCount = library.albums.filter(a => a.category === "BD").reduce((acc, a) => acc + getAlbumWeight(a), 0);
+  const mangaCount = library.albums.filter(a => a.category === "Manga").reduce((acc, a) => acc + getAlbumWeight(a), 0);
   const missingCount = Object.values(library.series).reduce((acc, s) => acc + s.missing.length, 0);
 
-  document.getElementById("stat-albums").textContent = library.albums.length;
+  document.getElementById("stat-albums").textContent = totalOwned;
   document.getElementById("stat-bd").textContent = bdCount;
   document.getElementById("stat-manga").textContent = mangaCount;
   document.getElementById("stat-missing").textContent = missingCount;
 
   const readSet = getReadSet();
-  const readCount = library.albums.filter(a => readSet.has(a.id)).length;
-  const toReadCount = library.albums.length - readCount;
+  const readCount = library.albums.filter(a => readSet.has(a.id)).reduce((acc, a) => acc + getAlbumWeight(a), 0);
+  const toReadCount = totalOwned - readCount;
   document.getElementById("stat-read").textContent = `${readCount} / ${toReadCount}`;
 
   const recent = [...library.albums]

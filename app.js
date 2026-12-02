@@ -52,7 +52,7 @@ async function saveCachedCover(fileId, dataUrl) {
     const db = await openCoverDB();
     const tx = db.transaction("covers", "readwrite");
     tx.objectStore("covers").put(dataUrl, fileId);
-  } catch { }
+  } catch {}
 }
 
 function resizeImageToCover(imgOrCanvas) {
@@ -208,7 +208,7 @@ async function onLoginSuccess() {
       updateDashboard();
       renderSeriesGrid("all");
       return;
-    } catch { }
+    } catch {}
   }
   await scanGoogleDrive();
 }

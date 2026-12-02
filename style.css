@@ -733,6 +733,7 @@ body {
   overflow-y: auto;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  grid-auto-rows: max-content;
   gap: 12px;
   align-content: start;
 }
@@ -746,6 +747,8 @@ body {
   text-align: center;
   padding-bottom: 4px;
   transition: border-color 0.15s;
+  display: flex;
+  flex-direction: column;
 }
 
 .reader-thumb-item.active,
@@ -756,7 +759,7 @@ body {
 .reader-thumb-item img,
 .reader-thumb-item canvas {
   width: 100%;
-  aspect-ratio: 2 / 3;
+  height: 160px;
   object-fit: cover;
   display: block;
 }

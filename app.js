@@ -302,7 +302,8 @@ async function scanCategoryFolder(rootId, category) {
     }
 
     for (const file of validFiles) {
-      const tomeNum = extractTomeNumber(file.name);
+      const tomeRange = extractTomeRange(file.name);
+      const tomeNum = tomeRange.length > 0 ? tomeRange[0] : null;
       const format = file.name.toLowerCase().endsWith(".pdf") ? "PDF" : (file.name.toLowerCase().endsWith(".cbr") ? "CBR" : "CBZ");
       const baseName = file.name.replace(/\.(cbz|cbr|pdf)$/i, "").toLowerCase();
       const driveImage = imageByBase[baseName] || (tomeNum !== null ? imageByTome[tomeNum] : null);
@@ -313,6 +314,7 @@ async function scanCategoryFolder(rootId, category) {
         serie: folder.name,
         category,
         tomeNum,
+        tomeRange,
         format,
         thumbnail: driveImage || cachedThumb || file.thumbnailLink || null,
         createdTime: file.createdTime,
@@ -324,6 +326,23 @@ async function scanCategoryFolder(rootId, category) {
 
     library.series[folder.name].tomes.sort((a, b) => (a.tomeNum || 9999) - (b.tomeNum || 9999));
   }
+}
+
+function extractTomeRange(filename) {
+  const clean = filename.replace(/\.(cbz|cbr|pdf)$/i, "");
+  // Détecter une plage : T01-02, T01-T02, Tome 1-3
+  const rangeMatch = clean.match(/(?:tome|t\.?|vol\.?|v\.?|#)\s*0*(\d{1,4})\s*[-–]\s*(?:tome|t\.?|vol\.?|v\.?|#)?\s*0*(\d{1,4})(?!\w)/i);
+  if (rangeMatch) {
+    const start = parseInt(rangeMatch[1], 10);
+    const end = parseInt(rangeMatch[2], 10);
+    if (end >= start && end - start <= 20) {
+      const arr = [];
+      for (let i = start; i <= end; i++) arr.push(i);
+      return arr;
+    }
+  }
+  const single = extractTomeNumber(filename);
+  return single !== null ? [single] : [];
 }
 
 function extractTomeNumber(filename) {
@@ -339,10 +358,14 @@ function extractTomeNumber(filename) {
 
 function computeMissingTomes() {
   for (const serie of Object.values(library.series)) {
-    const nums = serie.tomes.map(t => t.tomeNum).filter(n => n !== null);
-    if (nums.length === 0) continue;
-    const maxTome = Math.max(...nums);
-    const ownedSet = new Set(nums);
+    const allNums = [];
+    for (const t of serie.tomes) {
+      if (t.tomeRange && t.tomeRange.length > 0) allNums.push(...t.tomeRange);
+      else if (t.tomeNum !== null) allNums.push(t.tomeNum);
+    }
+    if (allNums.length === 0) continue;
+    const maxTome = Math.max(...allNums);
+    const ownedSet = new Set(allNums);
     serie.missing = [];
     for (let i = 1; i <= maxTome; i++) {
       if (!ownedSet.has(i)) {
@@ -419,8 +442,8 @@ function renderSeriesGrid(filter, searchQuery = "") {
   }
 
   list.forEach(serie => {
-    const total = serie.tomes.length + serie.missing.length;
-    const owned = serie.tomes.length;
+    const owned = serie.tomes.reduce((acc, t) => acc + (t.tomeRange && t.tomeRange.length > 0 ? t.tomeRange.length : 1), 0);
+    const total = owned + serie.missing.length;
     const isComplete = serie.missing.length === 0;
     const pct = total > 0 ? Math.round((owned / total) * 100) : 100;
 

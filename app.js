@@ -442,21 +442,24 @@ function renderSeriesGrid(filter, searchQuery = "") {
   }
 
   list.forEach(serie => {
-    const owned = serie.tomes.reduce((acc, t) => acc + (t.tomeRange && t.tomeRange.length > 0 ? t.tomeRange.length : 1), 0);
-    const total = owned + serie.missing.length;
+    const mainOwned = serie.tomes
+      .filter(t => t.tomeNum !== null)
+      .reduce((acc, t) => acc + (t.tomeRange && t.tomeRange.length > 0 ? t.tomeRange.length : 1), 0);
+    const hsCount = serie.tomes.filter(t => t.tomeNum === null).length;
+    const total = mainOwned + serie.missing.length;
     const isComplete = serie.missing.length === 0;
-    const pct = total > 0 ? Math.round((owned / total) * 100) : 100;
+    const pct = total > 0 ? Math.round((mainOwned / total) * 100) : 100;
 
     const row = document.createElement("div");
     row.className = "serie-row";
     row.innerHTML = `
       <div class="serie-row-left">
         <div class="serie-row-title">${escapeHtml(serie.name)}</div>
-        <div class="serie-row-cat">${serie.category}</div>
+        <div class="serie-row-cat">${serie.category}${hsCount > 0 ? ` • +${hsCount} HS` : ""}</div>
       </div>
       <div class="serie-row-right">
         <div class="serie-row-count ${isComplete ? "is-complete" : ""}">
-          ${owned}/${total} ${isComplete ? "✓" : ""}
+          ${mainOwned}/${total} ${isComplete ? "✓" : ""}
         </div>
         <div class="serie-progress-bar">
           <div class="serie-progress-fill ${isComplete ? "is-complete" : ""}" style="width:${pct}%"></div>

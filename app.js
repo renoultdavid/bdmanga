@@ -550,6 +550,17 @@ async function fetchSerieSummary(serieName, category) {
   const el = document.getElementById("modal-summary");
   el.textContent = "Recherche du résumé...";
   try {
+    // 1. Wikipedia FR en priorité (en français pour BD et Mangas)
+    const wikiUrl = `https://fr.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(serieName)}`;
+    const wRes = await fetch(wikiUrl);
+    if (wRes.ok) {
+      const wJson = await wRes.json();
+      if (wJson.extract) {
+        el.textContent = wJson.extract;
+        return;
+      }
+    }
+    // 2. Fallback AniList (en anglais) si Wikipedia FR n'a rien
     if (category === "Manga") {
       const query = `query ($search: String) { Media(search: $search, type: MANGA) { description(asHtml: false) } }`;
       const res = await fetch("https://graphql.anilist.co", {
@@ -561,16 +572,6 @@ async function fetchSerieSummary(serieName, category) {
       const desc = json?.data?.Media?.description;
       if (desc) {
         el.textContent = desc.replace(/<[^>]+>/g, "");
-        return;
-      }
-    }
-    // Fallback Wikipedia FR (fonctionne très bien pour les BD franco-belges et mangas)
-    const wikiUrl = `https://fr.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(serieName)}`;
-    const wRes = await fetch(wikiUrl);
-    if (wRes.ok) {
-      const wJson = await wRes.json();
-      if (wJson.extract) {
-        el.textContent = wJson.extract;
         return;
       }
     }

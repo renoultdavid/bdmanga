@@ -685,6 +685,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   overflow: hidden;
   touch-action: pan-y;
 }
@@ -694,6 +695,10 @@ body {
   max-height: 100%;
   object-fit: contain;
   user-select: none;
+}
+
+.reader-stage.is-double .reader-canvas {
+  max-width: 49%;
 }
 
 .reader-loader {

@@ -19,7 +19,8 @@ let readerState = {
   pdfDoc: null,
   currentPage: 1,
   totalPages: 0,
-  isMangaDirection: false // false = G->D, true = D->G
+  isMangaDirection: false, // false = G->D, true = D->G
+  isDoublePage: false      // false = 1 page, true = 2 pages (si paysage)
 };
 
 let tomesViewMode = "grid"; // "grid" | "list"
@@ -167,6 +168,18 @@ function bindEvents() {
     readerState.isMangaDirection = !readerState.isMangaDirection;
     document.getElementById("btn-reader-direction").textContent =
       readerState.isMangaDirection ? "⬅ Manga (D→G)" : "➡ BD (G→D)";
+    renderCurrentPage();
+  });
+  document.getElementById("btn-reader-spread").addEventListener("click", () => {
+    readerState.isDoublePage = !readerState.isDoublePage;
+    document.getElementById("btn-reader-spread").textContent =
+      readerState.isDoublePage ? "📖 2 pages" : "📖 1 page";
+    renderCurrentPage();
+  });
+  window.addEventListener("resize", () => {
+    if (!document.getElementById("reader-overlay").classList.contains("hidden")) {
+      renderCurrentPage();
+    }
   });
 
   // Clavier dans la visionneuse
@@ -702,32 +715,78 @@ async function openReader(album) {
   }
 }
 
+function isEffectiveDoublePage() {
+  // En mode portrait (vertical) sur iPad/mobile, toujours 1 seule page
+  if (window.innerHeight > window.innerWidth) return false;
+  return readerState.isDoublePage;
+}
+
 async function renderCurrentPage() {
-  document.getElementById("reader-page-info").textContent = `${readerState.currentPage} / ${readerState.totalPages}`;
+  const doubleMode = isEffectiveDoublePage();
+  const stage = document.getElementById("reader-stage");
+  stage.classList.toggle("is-double", doubleMode);
+  stage.style.flexDirection = (doubleMode && readerState.isMangaDirection) ? "row-reverse" : "row";
+
+  const p1 = readerState.currentPage;
+  const p2 = (doubleMode && p1 + 1 <= readerState.totalPages) ? p1 + 1 : null;
+
+  document.getElementById("reader-page-info").textContent = p2
+    ? `${p1}-${p2} / ${readerState.totalPages}`
+    : `${p1} / ${readerState.totalPages}`;
+
+  const img1 = document.getElementById("reader-img");
+  const img2 = document.getElementById("reader-img-2");
+  const pdf1 = document.getElementById("reader-pdf-canvas");
+  const pdf2 = document.getElementById("reader-pdf-canvas-2");
 
   if (readerState.type === "cbz") {
-    document.getElementById("reader-img").src = readerState.pages[readerState.currentPage - 1];
+    img1.src = readerState.pages[p1 - 1];
+    img1.classList.remove("hidden");
+    if (p2) {
+      img2.src = readerState.pages[p2 - 1];
+      img2.classList.remove("hidden");
+    } else {
+      img2.classList.add("hidden");
+    }
   } else if (readerState.type === "pdf") {
-    const page = await readerState.pdfDoc.getPage(readerState.currentPage);
-    const canvas = document.getElementById("reader-pdf-canvas");
-    const ctx = canvas.getContext("2d");
-    const viewport = page.getViewport({ scale: 1.6 });
-    canvas.height = viewport.height;
-    canvas.width = viewport.width;
-    await page.render({ canvasContext: ctx, viewport }).promise;
+    await renderPdfPageToCanvas(p1, pdf1);
+    pdf1.classList.remove("hidden");
+    if (p2) {
+      await renderPdfPageToCanvas(p2, pdf2);
+      pdf2.classList.remove("hidden");
+    } else {
+      pdf2.classList.add("hidden");
+    }
   }
 }
 
+async function renderPdfPageToCanvas(pageNum, canvas) {
+  const page = await readerState.pdfDoc.getPage(pageNum);
+  const ctx = canvas.getContext("2d");
+  const viewport = page.getViewport({ scale: 1.6 });
+  canvas.height = viewport.height;
+  canvas.width = viewport.width;
+  await page.render({ canvasContext: ctx, viewport }).promise;
+}
+
 function nextPage() {
-  if (readerState.currentPage < readerState.totalPages) {
-    readerState.currentPage++;
+  const step = isEffectiveDoublePage() ? 2 : 1;
+  if (readerState.currentPage + step <= readerState.totalPages) {
+    readerState.currentPage += step;
+    renderCurrentPage();
+  } else if (readerState.currentPage < readerState.totalPages) {
+    readerState.currentPage = readerState.totalPages;
     renderCurrentPage();
   }
 }
 
 function prevPage() {
-  if (readerState.currentPage > 1) {
-    readerState.currentPage--;
+  const step = isEffectiveDoublePage() ? 2 : 1;
+  if (readerState.currentPage - step >= 1) {
+    readerState.currentPage -= step;
+    renderCurrentPage();
+  } else if (readerState.currentPage > 1) {
+    readerState.currentPage = 1;
     renderCurrentPage();
   }
 }

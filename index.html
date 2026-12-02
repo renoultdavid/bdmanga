@@ -196,6 +196,7 @@
       <div id="reader-title" class="reader-title">Lecture...</div>
       <div class="reader-controls">
         <button id="btn-reader-thumbs" class="btn-reader-ctrl" title="Aperçu des pages">☰ Pages</button>
+        <button id="btn-reader-spread" class="btn-reader-ctrl" title="1 ou 2 pages">📖 1 page</button>
         <button id="btn-reader-direction" class="btn-reader-ctrl" title="Sens de lecture">➡ BD (G→D)</button>
         <span id="reader-page-info" class="reader-page-info">0 / 0</span>
       </div>
@@ -204,7 +205,9 @@
     <div id="reader-stage" class="reader-stage">
       <div id="reader-loader" class="reader-loader">Chargement depuis Google Drive...</div>
       <img id="reader-img" class="reader-canvas hidden" alt="Page">
+      <img id="reader-img-2" class="reader-canvas hidden" alt="Page 2">
       <canvas id="reader-pdf-canvas" class="reader-canvas hidden"></canvas>
+      <canvas id="reader-pdf-canvas-2" class="reader-canvas hidden"></canvas>
       <button id="btn-prev-page" class="reader-nav reader-prev" aria-label="Page précédente">‹</button>
       <button id="btn-next-page" class="reader-nav reader-next" aria-label="Page suivante">›</button>
     </div>

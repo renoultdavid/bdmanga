@@ -634,7 +634,10 @@ async function openReader(album) {
     });
     const arrayBuffer = await res.arrayBuffer();
 
-    if (album.format === "CBZ") {
+    const header = new Uint8Array(arrayBuffer.slice(0, 2));
+    const isZipMagic = header[0] === 0x50 && header[1] === 0x4B; // "PK"
+
+    if (album.format === "CBZ" || (album.format === "CBR" && isZipMagic)) {
       readerState.type = "cbz";
       const zip = await JSZip.loadAsync(arrayBuffer);
       const imageFiles = Object.keys(zip.files)

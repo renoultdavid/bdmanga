@@ -200,11 +200,74 @@ function bindEvents() {
     if (e.key === "ArrowLeft") readerState.isMangaDirection ? nextPage() : prevPage();
   });
 
-  // Swipe tactile tablette
+  // Swipe tactile tablette + Pinch-to-zoom + Molette souris iMac
   let touchStartX = 0;
+  let pinchStartDist = 0;
+  let zoomScale = 1;
+  let panX = 0, panY = 0;
+  let isDragging = false, dragStartX = 0, dragStartY = 0;
   const stage = document.getElementById("reader-stage");
-  stage.addEventListener("touchstart", e => { touchStartX = e.changedTouches[0].screenX; }, { passive: true });
+
+  function applyZoom() {
+    const els = stage.querySelectorAll(".reader-canvas");
+    els.forEach(el => {
+      el.style.transform = zoomScale > 1 ? `translate(${panX}px, ${panY}px) scale(${zoomScale})` : "";
+    });
+  }
+
+  window.resetReaderZoom = () => {
+    zoomScale = 1; panX = 0; panY = 0;
+    applyZoom();
+  };
+
+  stage.addEventListener("wheel", (e) => {
+    if (document.getElementById("reader-overlay").classList.contains("hidden")) return;
+    e.preventDefault();
+    const delta = e.deltaY < 0 ? 0.2 : -0.2;
+    zoomScale = Math.min(4, Math.max(1, zoomScale + delta));
+    if (zoomScale === 1) { panX = 0; panY = 0; }
+    applyZoom();
+  }, { passive: false });
+
+  stage.addEventListener("touchstart", e => {
+    if (e.touches.length === 2) {
+      pinchStartDist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+    } else if (e.touches.length === 1) {
+      touchStartX = e.changedTouches[0].screenX;
+      if (zoomScale > 1) {
+        isDragging = true;
+        dragStartX = e.touches[0].clientX - panX;
+        dragStartY = e.touches[0].clientY - panY;
+      }
+    }
+  }, { passive: true });
+
+  stage.addEventListener("touchmove", e => {
+    if (e.touches.length === 2 && pinchStartDist > 0) {
+      e.preventDefault();
+      const dist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      zoomScale = Math.min(4, Math.max(1, zoomScale * (dist / pinchStartDist)));
+      pinchStartDist = dist;
+      if (zoomScale === 1) { panX = 0; panY = 0; }
+      applyZoom();
+    } else if (e.touches.length === 1 && isDragging && zoomScale > 1) {
+      e.preventDefault();
+      panX = e.touches[0].clientX - dragStartX;
+      panY = e.touches[0].clientY - dragStartY;
+      applyZoom();
+    }
+  }, { passive: false });
+
   stage.addEventListener("touchend", e => {
+    isDragging = false;
+    if (e.touches.length < 2) pinchStartDist = 0;
+    if (zoomScale > 1) return; // Pas de swipe changement de page si on est zoomé
     const diff = e.changedTouches[0].screenX - touchStartX;
     if (Math.abs(diff) > 50) {
       if (diff < 0) readerState.isMangaDirection ? prevPage() : nextPage();
@@ -772,6 +835,7 @@ function isEffectiveDoublePage() {
 }
 
 async function renderCurrentPage() {
+  if (window.resetReaderZoom) window.resetReaderZoom();
   const doubleMode = isEffectiveDoublePage();
   const stage = document.getElementById("reader-stage");
   stage.classList.toggle("is-double", doubleMode);

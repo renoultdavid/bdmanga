@@ -30,8 +30,33 @@ const SERIE_STATUS = {
   "Akira": "Série finie",
   "Arsène Lupin": "Série finie",
   "Assassination Classroom": "Série finie",
+  "Bakuman": "Série finie",
   "Achille Talon (Les impétueuses tribulations d')": "Série en cours"
 };
+
+function getSerieStatus(name) {
+  const saved = JSON.parse(localStorage.getItem("bdmanga_serie_status") || "{}");
+  return saved[name] || SERIE_STATUS[name] || "";
+}
+
+function toggleSerieStatus(name) {
+  const saved = JSON.parse(localStorage.getItem("bdmanga_serie_status") || "{}");
+  const cur = getSerieStatus(name);
+  saved[name] = cur === "Série finie" ? "Série en cours" : (cur === "Série en cours" ? "" : "Série finie");
+  localStorage.setItem("bdmanga_serie_status", JSON.stringify(saved));
+}
+
+function getReadSet() {
+  return new Set(JSON.parse(localStorage.getItem("bdmanga_read_albums") || "[]"));
+}
+
+function toggleAlbumRead(albumId) {
+  const set = getReadSet();
+  if (set.has(albumId)) set.delete(albumId);
+  else set.add(albumId);
+  localStorage.setItem("bdmanga_read_albums", JSON.stringify([...set]));
+  updateDashboard();
+}
 
 let tomesViewMode = "grid"; // "grid" | "list"
 let currentSerie = null;
@@ -509,6 +534,11 @@ function updateDashboard() {
   document.getElementById("stat-manga").textContent = mangaCount;
   document.getElementById("stat-missing").textContent = missingCount;
 
+  const readSet = getReadSet();
+  const readCount = library.albums.filter(a => readSet.has(a.id)).length;
+  const toReadCount = library.albums.length - readCount;
+  document.getElementById("stat-read").textContent = `${readCount} / ${toReadCount}`;
+
   const recent = [...library.albums]
     .sort((a, b) => new Date(b.createdTime) - new Date(a.createdTime))
     .slice(0, 18);
@@ -549,7 +579,8 @@ function renderSeriesGrid(filter, searchQuery = "") {
     const isComplete = serie.missing.length === 0;
     const pct = total > 0 ? Math.round((mainOwned / total) * 100) : 100;
 
-    const statusLabel = SERIE_STATUS[serie.name] ? ` • <span style="color:var(--accent-orange)">${SERIE_STATUS[serie.name]}</span>` : "";
+    const st = getSerieStatus(serie.name);
+    const statusLabel = st ? ` • <span style="color:var(--accent-orange)">${st}</span>` : "";
 
     const row = document.createElement("div");
     row.className = "serie-row";
@@ -578,6 +609,15 @@ function openSerieDetail(serie) {
   document.getElementById("view-serie-detail").classList.add("active");
   document.getElementById("serie-detail-title").textContent = serie.name;
   document.getElementById("serie-detail-badge").textContent = serie.category;
+
+  const btnStatus = document.getElementById("btn-serie-status");
+  const curSt = getSerieStatus(serie.name);
+  btnStatus.textContent = curSt ? `📌 ${curSt}` : "📌 Définir statut";
+  btnStatus.onclick = () => {
+    toggleSerieStatus(serie.name);
+    openSerieDetail(serie);
+    renderSeriesGrid("all");
+  };
 
   const grid = document.getElementById("serie-tomes-grid");
   grid.innerHTML = "";
@@ -653,6 +693,7 @@ function createCoverCard(item) {
 
   const displayTitle = item.owned ? extractAlbumTitle(item.name, item.serie) : `Tome ${item.tomeNum} (Manquant)`;
 
+  const isRead = item.owned && getReadSet().has(item.id);
   card.innerHTML = `
     <div class="cover-thumb">
       ${thumbHtml}
@@ -660,7 +701,19 @@ function createCoverCard(item) {
     </div>
     <div class="cover-title" title="${escapeHtml(displayTitle)}">${escapeHtml(displayTitle)}</div>
     <div class="cover-sub">${item.tomeNum ? "Tome " + item.tomeNum : escapeHtml(item.serie)}</div>
+    ${item.owned ? `<button class="btn-read-toggle ${isRead ? "is-read" : ""}">${isRead ? "✓ Lu" : "○ À lire"}</button>` : ""}
   `;
+
+  if (item.owned) {
+    const btnToggle = card.querySelector(".btn-read-toggle");
+    btnToggle.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleAlbumRead(item.id);
+      const nowRead = getReadSet().has(item.id);
+      btnToggle.classList.toggle("is-read", nowRead);
+      btnToggle.textContent = nowRead ? "✓ Lu" : "○ À lire";
+    });
+  }
 
   card.addEventListener("click", () => openAlbumModal(item));
   return card;

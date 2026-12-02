@@ -295,6 +295,7 @@ body {
 .tile-orange { background: var(--tile-orange); }
 .tile-blue { background: var(--tile-blue); }
 .tile-red { background: var(--tile-red); }
+.tile-purple { background: #8e44ad; }
 
 .stat-num { font-size: 2.1rem; font-weight: 700; line-height: 1.1; }
 .stat-label { font-size: 0.88rem; opacity: 0.92; margin-top: 4px; }
@@ -389,6 +390,27 @@ body {
   font-size: 0.75rem;
   color: var(--accent-orange);
   margin-top: 2px;
+}
+
+.btn-read-toggle {
+  margin-top: 5px;
+  width: 100%;
+  padding: 3px 6px;
+  font-size: 0.72rem;
+  border-radius: 3px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.btn-read-toggle:hover { border-color: var(--accent-orange); color: #fff; }
+.btn-read-toggle.is-read {
+  background: rgba(46, 204, 113, 0.15);
+  border-color: #2ecc71;
+  color: #2ecc71;
+  font-weight: 600;
 }
 
 /* --- LISTE DES SÉRIES FAÇON BDGEST --- */

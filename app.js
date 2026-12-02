@@ -813,7 +813,12 @@ async function renderCurrentPage() {
 async function renderPdfPageToCanvas(pageNum, canvas) {
   const page = await readerState.pdfDoc.getPage(pageNum);
   const ctx = canvas.getContext("2d");
-  const viewport = page.getViewport({ scale: 1.6 });
+  const baseVp = page.getViewport({ scale: 1 });
+  const stage = document.getElementById("reader-stage");
+  const targetH = stage.clientHeight || window.innerHeight;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const scale = (targetH / baseVp.height) * dpr;
+  const viewport = page.getViewport({ scale });
   canvas.height = viewport.height;
   canvas.width = viewport.width;
   await page.render({ canvasContext: ctx, viewport }).promise;

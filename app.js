@@ -1,5 +1,6 @@
 const CLIENT_ID = "928099353567-a0o1plo44i3hbm6lql1hp1mosnbcspur.apps.googleusercontent.com";
-const SCOPES = "https://www.googleapis.com/auth/drive.readonly";
+const SCOPES = "https://www.googleapis.com/auth/drive";
+const CONFIG_FILENAME = "bdmanga-config.json";
 
 // Configuration PDF.js
 if (window.pdfjsLib) {
@@ -34,28 +35,87 @@ const SERIE_STATUS = {
   "Achille Talon (Les impétueuses tribulations d')": "Série en cours"
 };
 
+let configFileId = null;
+let userConfig = {
+  readAlbums: JSON.parse(localStorage.getItem("bdmanga_read_albums") || "[]"),
+  serieStatus: JSON.parse(localStorage.getItem("bdmanga_serie_status") || "{}"),
+  serieTotals: JSON.parse(localStorage.getItem("bdmanga_serie_totals") || "{}")
+};
+
 function getSerieStatus(name) {
-  const saved = JSON.parse(localStorage.getItem("bdmanga_serie_status") || "{}");
-  return saved[name] || SERIE_STATUS[name] || "";
+  return userConfig.serieStatus[name] || SERIE_STATUS[name] || "";
 }
 
 function toggleSerieStatus(name) {
-  const saved = JSON.parse(localStorage.getItem("bdmanga_serie_status") || "{}");
   const cur = getSerieStatus(name);
-  saved[name] = cur === "Série finie" ? "Série en cours" : (cur === "Série en cours" ? "" : "Série finie");
-  localStorage.setItem("bdmanga_serie_status", JSON.stringify(saved));
+  userConfig.serieStatus[name] = cur === "Série finie" ? "Série en cours" : (cur === "Série en cours" ? "" : "Série finie");
+  saveConfigToDrive();
 }
 
 function getReadSet() {
-  return new Set(JSON.parse(localStorage.getItem("bdmanga_read_albums") || "[]"));
+  return new Set(userConfig.readAlbums);
 }
 
 function toggleAlbumRead(albumId) {
   const set = getReadSet();
   if (set.has(albumId)) set.delete(albumId);
   else set.add(albumId);
-  localStorage.setItem("bdmanga_read_albums", JSON.stringify([...set]));
+  userConfig.readAlbums = [...set];
+  saveConfigToDrive();
   updateDashboard();
+}
+
+async function loadConfigFromDrive() {
+  try {
+    const q = encodeURIComponent(`name = '${CONFIG_FILENAME}' and trashed = false`);
+    const data = await driveFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)`);
+    if (data.files && data.files.length > 0) {
+      configFileId = data.files[0].id;
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files/${configFileId}?alt=media`, {
+        headers: { Authorization: "Bearer " + accessToken }
+      });
+      if (res.ok) {
+        const remote = await res.json();
+        userConfig.readAlbums = remote.readAlbums || [];
+        userConfig.serieStatus = remote.serieStatus || {};
+        userConfig.serieTotals = remote.serieTotals || {};
+        localStorage.setItem("bdmanga_read_albums", JSON.stringify(userConfig.readAlbums));
+        localStorage.setItem("bdmanga_serie_status", JSON.stringify(userConfig.serieStatus));
+        localStorage.setItem("bdmanga_serie_totals", JSON.stringify(userConfig.serieTotals));
+      }
+    }
+  } catch (e) { console.warn("Config load:", e); }
+}
+
+async function saveConfigToDrive() {
+  localStorage.setItem("bdmanga_read_albums", JSON.stringify(userConfig.readAlbums));
+  localStorage.setItem("bdmanga_serie_status", JSON.stringify(userConfig.serieStatus));
+  localStorage.setItem("bdmanga_serie_totals", JSON.stringify(userConfig.serieTotals));
+  if (!accessToken) return;
+  try {
+    const content = JSON.stringify(userConfig);
+    if (configFileId) {
+      await fetch(`https://www.googleapis.com/upload/drive/v3/files/${configFileId}?uploadType=media`, {
+        method: "PATCH",
+        headers: { Authorization: "Bearer " + accessToken, "Content-Type": "application/json" },
+        body: content
+      });
+    } else {
+      const metadata = { name: CONFIG_FILENAME, mimeType: "application/json" };
+      const form = new FormData();
+      form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
+      form.append("file", new Blob([content], { type: "application/json" }));
+      const res = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + accessToken },
+        body: form
+      });
+      if (res.ok) {
+        const created = await res.json();
+        configFileId = created.id;
+      }
+    }
+  } catch (e) { console.warn("Config save:", e); }
 }
 
 let tomesViewMode = "grid"; // "grid" | "list"
@@ -312,10 +372,13 @@ async function onLoginSuccess() {
   document.getElementById("login-screen").classList.add("hidden");
   document.getElementById("app-shell").classList.remove("hidden");
 
+  await loadConfigFromDrive();
+
   const cached = localStorage.getItem("bdmanga_library_cache");
   if (cached) {
     try {
       library = JSON.parse(cached);
+      computeMissingTomes();
       updateDashboard();
       renderSeriesGrid("all");
       return;
@@ -490,7 +553,8 @@ function computeMissingTomes() {
       else if (t.tomeNum !== null) allNums.push(t.tomeNum);
     }
     if (allNums.length === 0) continue;
-    const maxTome = Math.max(...allNums);
+    const customTotal = userConfig.serieTotals[serie.name] || 0;
+    const maxTome = Math.max(...allNums, customTotal);
     const ownedSet = new Set(allNums);
     serie.missing = [];
     for (let i = 1; i <= maxTome; i++) {
@@ -625,6 +689,22 @@ function openSerieDetail(serie) {
   btnStatus.textContent = curSt ? `📌 ${curSt}` : "📌 Définir statut";
   btnStatus.onclick = () => {
     toggleSerieStatus(serie.name);
+    openSerieDetail(serie);
+    renderSeriesGrid("all");
+  };
+
+  const btnTotal = document.getElementById("btn-serie-total");
+  const curTotal = userConfig.serieTotals[serie.name] || "";
+  btnTotal.textContent = curTotal ? `🔢 Total : ${curTotal}` : "🔢 Total tomes";
+  btnTotal.onclick = () => {
+    const val = prompt(`Nombre total de tomes parus pour "${serie.name}" :`, curTotal || "");
+    if (val === null) return;
+    const num = parseInt(val, 10);
+    if (num > 0) userConfig.serieTotals[serie.name] = num;
+    else delete userConfig.serieTotals[serie.name];
+    saveConfigToDrive();
+    computeMissingTomes();
+    updateDashboard();
     openSerieDetail(serie);
     renderSeriesGrid("all");
   };

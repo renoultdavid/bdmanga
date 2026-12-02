@@ -124,6 +124,7 @@ async function saveConfigToDrive() {
 
 let tomesViewMode = "grid"; // "grid" | "list"
 let currentSerie = null;
+let savedSeriesScroll = 0;
 
 // --- CACHE COUVERTURES (IndexedDB) ---
 function openCoverDB() {
@@ -231,7 +232,13 @@ function bindEvents() {
     document.getElementById("sidebar").classList.toggle("open");
   });
 
-  document.getElementById("btn-back-series").addEventListener("click", () => switchView("series"));
+  document.getElementById("btn-back-series").addEventListener("click", () => {
+    document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+    document.getElementById("view-series").classList.add("active");
+    window.scrollTo(0, savedSeriesScroll);
+    const ca = document.querySelector(".content-area");
+    if (ca) ca.scrollTop = savedSeriesScroll;
+  });
   document.getElementById("btn-toggle-tomes-view").addEventListener("click", () => {
     tomesViewMode = tomesViewMode === "grid" ? "list" : "grid";
     document.getElementById("btn-toggle-tomes-view").textContent =
@@ -687,6 +694,10 @@ function renderSeriesGrid(filter, searchQuery = "") {
 }
 
 function openSerieDetail(serie) {
+  const ca = document.querySelector(".content-area");
+  if (document.getElementById("view-series").classList.contains("active")) {
+    savedSeriesScroll = window.scrollY || (ca ? ca.scrollTop : 0);
+  }
   currentSerie = serie;
   document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
   document.getElementById("view-serie-detail").classList.add("active");

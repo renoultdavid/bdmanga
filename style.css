@@ -391,29 +391,105 @@ body {
   margin-top: 2px;
 }
 
-/* --- GRILLE DES SÉRIES --- */
+/* --- LISTE DES SÉRIES FAÇON BDGEST --- */
 .series-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 14px;
-}
-
-.serie-card {
+  display: flex;
+  flex-direction: column;
   background: var(--bg-panel);
   border: 1px solid var(--border-color);
   border-radius: 6px;
-  padding: 16px;
+  overflow: hidden;
+}
+
+.serie-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 18px;
+  border-bottom: 1px solid var(--border-color);
   cursor: pointer;
-  transition: border-color 0.15s, transform 0.15s;
+  transition: background 0.12s;
+  gap: 16px;
 }
 
-.serie-card:hover {
-  border-color: var(--accent-orange);
-  transform: translateY(-2px);
+.serie-row:last-child { border-bottom: none; }
+.serie-row:hover { background: rgba(255, 255, 255, 0.04); }
+
+.serie-row-left { flex: 1; min-width: 0; }
+.serie-row-title { font-weight: 600; font-size: 1rem; color: #fff; }
+.serie-row-cat { font-size: 0.8rem; color: var(--text-muted); margin-top: 2px; }
+
+.serie-row-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 90px;
 }
 
-.serie-card-title { font-weight: 600; font-size: 1rem; margin-bottom: 6px; color: #fff; }
-.serie-card-meta { font-size: 0.82rem; color: var(--text-muted); display: flex; justify-content: space-between; }
+.serie-row-count {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.serie-row-count.is-complete { color: var(--accent-orange); }
+
+.serie-progress-bar {
+  width: 80px;
+  height: 4px;
+  background: var(--bg-dark);
+  border-radius: 2px;
+  margin-top: 5px;
+  overflow: hidden;
+}
+
+.serie-progress-fill {
+  height: 100%;
+  background: var(--accent-orange);
+}
+
+/* --- MODE LISTE POUR LES TOMES --- */
+.covers-list {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.tome-list-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border-color);
+  cursor: pointer;
+  transition: background 0.12s;
+}
+
+.tome-list-row:last-child { border-bottom: none; }
+.tome-list-row:hover { background: rgba(255, 255, 255, 0.04); }
+.tome-list-row.is-missing { opacity: 0.45; }
+
+.tome-list-thumb {
+  width: 38px;
+  height: 54px;
+  background: var(--bg-card);
+  border-radius: 3px;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.tome-list-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.tome-list-info { flex: 1; min-width: 0; }
+.tome-list-title { font-weight: 600; font-size: 0.95rem; color: #fff; }
+.tome-list-sub { font-size: 0.8rem; color: var(--accent-orange); margin-top: 2px; }
 
 .badge-cat {
   background: var(--bg-card);

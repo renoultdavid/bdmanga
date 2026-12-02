@@ -22,6 +22,9 @@ let readerState = {
   isMangaDirection: false // false = G->D, true = D->G
 };
 
+let tomesViewMode = "grid"; // "grid" | "list"
+let currentSerie = null;
+
 // --- CACHE COUVERTURES (IndexedDB) ---
 function openCoverDB() {
   return new Promise((resolve, reject) => {
@@ -129,6 +132,12 @@ function bindEvents() {
   });
 
   document.getElementById("btn-back-series").addEventListener("click", () => switchView("series"));
+  document.getElementById("btn-toggle-tomes-view").addEventListener("click", () => {
+    tomesViewMode = tomesViewMode === "grid" ? "list" : "grid";
+    document.getElementById("btn-toggle-tomes-view").textContent =
+      tomesViewMode === "grid" ? "☰ Mode Liste" : "⊞ Mode Mosaïque";
+    if (currentSerie) openSerieDetail(currentSerie);
+  });
 
   // Recherche
   document.getElementById("search-input").addEventListener("input", (e) => {
@@ -410,21 +419,34 @@ function renderSeriesGrid(filter, searchQuery = "") {
   }
 
   list.forEach(serie => {
-    const card = document.createElement("div");
-    card.className = "serie-card";
-    card.innerHTML = `
-      <div class="serie-card-title">${escapeHtml(serie.name)}</div>
-      <div class="serie-card-meta">
-        <span>${serie.tomes.length} tome(s)</span>
-        <span>${serie.missing.length > 0 ? "🌑 " + serie.missing.length + " manquant(s)" : "✅ Complète"}</span>
+    const total = serie.tomes.length + serie.missing.length;
+    const owned = serie.tomes.length;
+    const isComplete = serie.missing.length === 0;
+    const pct = total > 0 ? Math.round((owned / total) * 100) : 100;
+
+    const row = document.createElement("div");
+    row.className = "serie-row";
+    row.innerHTML = `
+      <div class="serie-row-left">
+        <div class="serie-row-title">${escapeHtml(serie.name)}</div>
+        <div class="serie-row-cat">${serie.category}</div>
+      </div>
+      <div class="serie-row-right">
+        <div class="serie-row-count ${isComplete ? "is-complete" : ""}">
+          ${owned}/${total} ${isComplete ? "✓" : ""}
+        </div>
+        <div class="serie-progress-bar">
+          <div class="serie-progress-fill" style="width:${pct}%"></div>
+        </div>
       </div>
     `;
-    card.addEventListener("click", () => openSerieDetail(serie));
-    grid.appendChild(card);
+    row.addEventListener("click", () => openSerieDetail(serie));
+    grid.appendChild(row);
   });
 }
 
 function openSerieDetail(serie) {
+  currentSerie = serie;
   document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
   document.getElementById("view-serie-detail").classList.add("active");
   document.getElementById("serie-detail-title").textContent = serie.name;
@@ -432,9 +454,31 @@ function openSerieDetail(serie) {
 
   const grid = document.getElementById("serie-tomes-grid");
   grid.innerHTML = "";
+  grid.className = tomesViewMode === "list" ? "covers-list" : "covers-grid";
 
   const combined = [...serie.tomes, ...serie.missing].sort((a, b) => (a.tomeNum || 9999) - (b.tomeNum || 9999));
-  combined.forEach(item => grid.appendChild(createCoverCard(item)));
+  combined.forEach(item => {
+    grid.appendChild(tomesViewMode === "list" ? createTomeListRow(item) : createCoverCard(item));
+  });
+}
+
+function createTomeListRow(item) {
+  const row = document.createElement("div");
+  row.className = "tome-list-row" + (item.owned ? "" : " is-missing");
+  const displayTitle = item.owned ? extractAlbumTitle(item.name, item.serie) : `Tome ${item.tomeNum} (Manquant)`;
+  const thumbHtml = item.thumbnail
+    ? `<img src="${item.thumbnail}" alt="" loading="lazy">`
+    : `T${item.tomeNum || "?"}`;
+
+  row.innerHTML = `
+    <div class="tome-list-thumb">${thumbHtml}</div>
+    <div class="tome-list-info">
+      <div class="tome-list-title">${escapeHtml(displayTitle)}</div>
+      <div class="tome-list-sub">${item.tomeNum ? "Tome " + item.tomeNum : ""} ${item.owned ? "• " + item.format : "• Manquant"}</div>
+    </div>
+  `;
+  row.addEventListener("click", () => openAlbumModal(item));
+  return row;
 }
 
 function extractAlbumTitle(filename, serieName) {

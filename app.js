@@ -530,16 +530,13 @@ function openAlbumModal(item) {
     : `<span style="color:var(--text-muted);padding:12px;text-align:center">${escapeHtml(item.serie)}</span>`;
 
   const btnRead = document.getElementById("btn-read-album");
-  if (item.owned && item.format !== "CBR") {
+  if (item.owned) {
     btnRead.disabled = false;
     btnRead.textContent = "📖 Lire cet album";
     btnRead.onclick = () => {
       closeModal();
       openReader(item);
     };
-  } else if (item.owned && item.format === "CBR") {
-    btnRead.disabled = true;
-    btnRead.textContent = "Format .CBR (convertir en .CBZ pour lire)";
   } else {
     btnRead.disabled = true;
     btnRead.textContent = "Album non disponible sur Drive";
@@ -598,6 +595,37 @@ async function openReader(album) {
         };
         img.src = readerState.pages[0];
       }
+      loader.classList.add("hidden");
+      imgEl.classList.remove("hidden");
+      renderCurrentPage();
+    } else if (album.format === "CBR") {
+      readerState.type = "cbz"; // Même rendu image par image
+      const { Archive } = await import("https://cdn.jsdelivr.net/npm/libarchive.js@2.0.2/dist/libarchive.js");
+      Archive.init({
+        workerUrl: "https://cdn.jsdelivr.net/npm/libarchive.js@2.0.2/dist/worker-bundle.js"
+      });
+      const cbrFile = new File([arrayBuffer], album.name, { type: "application/x-rar-compressed" });
+      const archive = await Archive.open(cbrFile);
+      const extracted = await archive.extractFiles();
+      const allEntries = [];
+      const collectImages = (obj, prefix = "") => {
+        for (const [k, v] of Object.entries(obj)) {
+          const path = prefix ? `${prefix}/${k}` : k;
+          if (v instanceof File) {
+            if (/\.(jpe?g|png|webp|gif)$/i.test(v.name) && !path.includes("__MACOSX")) {
+              allEntries.push({ path, file: v });
+            }
+          } else if (v && typeof v === "object") {
+            collectImages(v, path);
+          }
+        }
+      };
+      collectImages(extracted);
+      allEntries.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: "base" }));
+
+      readerState.pages = allEntries.map(e => URL.createObjectURL(e.file));
+      readerState.totalPages = readerState.pages.length;
+      readerState.currentPage = 1;
       loader.classList.add("hidden");
       imgEl.classList.remove("hidden");
       renderCurrentPage();

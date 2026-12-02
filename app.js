@@ -22,6 +22,46 @@ let readerState = {
   isMangaDirection: false // false = G->D, true = D->G
 };
 
+// --- CACHE COUVERTURES (IndexedDB) ---
+function openCoverDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("bdmanga_covers", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("covers");
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function getCachedCover(fileId) {
+  try {
+    const db = await openCoverDB();
+    return new Promise((resolve) => {
+      const tx = db.transaction("covers", "readonly");
+      const req = tx.objectStore("covers").get(fileId);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch { return null; }
+}
+
+async function saveCachedCover(fileId, dataUrl) {
+  try {
+    const db = await openCoverDB();
+    const tx = db.transaction("covers", "readwrite");
+    tx.objectStore("covers").put(dataUrl, fileId);
+  } catch {}
+}
+
+function resizeImageToCover(imgOrCanvas) {
+  const canvas = document.createElement("canvas");
+  const w = 220;
+  const h = Math.round((imgOrCanvas.height / imgOrCanvas.width) * w) || 320;
+  canvas.width = w;
+  canvas.height = h;
+  canvas.getContext("2d").drawImage(imgOrCanvas, 0, 0, w, h);
+  return canvas.toDataURL("image/jpeg", 0.78);
+}
+
 // --- INITIALISATION ---
 window.addEventListener("DOMContentLoaded", () => {
   loadSavedSettings();
@@ -231,6 +271,7 @@ async function scanCategoryFolder(rootId, category) {
     for (const file of validFiles) {
       const tomeNum = extractTomeNumber(file.name);
       const format = file.name.toLowerCase().endsWith(".pdf") ? "PDF" : "CBZ";
+      const cachedThumb = await getCachedCover(file.id);
       const album = {
         id: file.id,
         name: file.name,
@@ -238,7 +279,7 @@ async function scanCategoryFolder(rootId, category) {
         category,
         tomeNum,
         format,
-        thumbnail: file.thumbnailLink || null,
+        thumbnail: cachedThumb || file.thumbnailLink || null,
         createdTime: file.createdTime,
         owned: true
       };
@@ -366,8 +407,61 @@ function openSerieDetail(serie) {
   const grid = document.getElementById("serie-tomes-grid");
   grid.innerHTML = "";
 
+  const btnFetch = document.getElementById("btn-fetch-covers");
+  btnFetch.disabled = false;
+  btnFetch.textContent = "🖼️ Charger les couvertures";
+  btnFetch.onclick = () => fetchCoversForSerie(serie);
+
   const combined = [...serie.tomes, ...serie.missing].sort((a, b) => (a.tomeNum || 9999) - (b.tomeNum || 9999));
   combined.forEach(item => grid.appendChild(createCoverCard(item)));
+}
+
+async function fetchCoversForSerie(serie) {
+  const btn = document.getElementById("btn-fetch-covers");
+  btn.disabled = true;
+  const toFetch = serie.tomes.filter(t => !t.thumbnail);
+  let done = 0;
+
+  for (const album of toFetch) {
+    done++;
+    btn.textContent = `⏳ ${done}/${toFetch.length}...`;
+    try {
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files/${album.id}?alt=media`, {
+        headers: { Authorization: "Bearer " + accessToken }
+      });
+      const buf = await res.arrayBuffer();
+      let dataUrl = null;
+
+      if (album.format === "CBZ") {
+        const zip = await JSZip.loadAsync(buf);
+        const firstImg = Object.keys(zip.files)
+          .filter(n => /\.(jpe?g|png|webp)$/i.test(n) && !n.startsWith("__MACOSX"))
+          .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }))[0];
+        if (firstImg) {
+          const blob = await zip.files[firstImg].async("blob");
+          const img = await createImageBitmap(blob);
+          dataUrl = resizeImageToCover(img);
+        }
+      } else {
+        const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+        const page = await pdf.getPage(1);
+        const vp = page.getViewport({ scale: 0.5 });
+        const canvas = document.createElement("canvas");
+        canvas.width = vp.width;
+        canvas.height = vp.height;
+        await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
+        dataUrl = resizeImageToCover(canvas);
+      }
+
+      if (dataUrl) {
+        album.thumbnail = dataUrl;
+        await saveCachedCover(album.id, dataUrl);
+      }
+    } catch (e) { console.warn("Cover skip:", album.name, e); }
+  }
+
+  openSerieDetail(serie);
+  updateDashboard();
 }
 
 function createCoverCard(item) {
@@ -463,6 +557,15 @@ async function openReader(album) {
       }
       readerState.totalPages = readerState.pages.length;
       readerState.currentPage = 1;
+      if (!album.thumbnail && readerState.pages[0]) {
+        const img = new Image();
+        img.onload = () => {
+          const dataUrl = resizeImageToCover(img);
+          album.thumbnail = dataUrl;
+          saveCachedCover(album.id, dataUrl);
+        };
+        img.src = readerState.pages[0];
+      }
       loader.classList.add("hidden");
       imgEl.classList.remove("hidden");
       renderCurrentPage();

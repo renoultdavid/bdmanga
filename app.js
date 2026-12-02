@@ -725,7 +725,7 @@ function openSerieDetail(serie) {
   if (oldHsGrid) oldHsGrid.remove();
 
   const mainTomes = [...serie.tomes.filter(t => t.tomeNum !== null), ...serie.missing]
-    .sort((a, b) => (a.tomeNum || 9999) - (b.tomeNum || 9999));
+    .sort((a, b) => (a.tomeNum ?? 9999) - (b.tomeNum ?? 9999));
   mainTomes.forEach(item => {
     grid.appendChild(tomesViewMode === "list" ? createTomeListRow(item) : createCoverCard(item));
   });

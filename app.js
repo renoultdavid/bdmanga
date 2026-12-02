@@ -436,7 +436,7 @@ function renderSeriesGrid(filter, searchQuery = "") {
           ${owned}/${total} ${isComplete ? "✓" : ""}
         </div>
         <div class="serie-progress-bar">
-          <div class="serie-progress-fill" style="width:${pct}%"></div>
+          <div class="serie-progress-fill ${isComplete ? "is-complete" : ""}" style="width:${pct}%"></div>
         </div>
       </div>
     `;
@@ -543,6 +543,41 @@ function openAlbumModal(item) {
   }
 
   document.getElementById("album-modal").classList.remove("hidden");
+  fetchSerieSummary(item.serie, item.category);
+}
+
+async function fetchSerieSummary(serieName, category) {
+  const el = document.getElementById("modal-summary");
+  el.textContent = "Recherche du résumé...";
+  try {
+    if (category === "Manga") {
+      const query = `query ($search: String) { Media(search: $search, type: MANGA) { description(asHtml: false) } }`;
+      const res = await fetch("https://graphql.anilist.co", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query, variables: { search: serieName } })
+      });
+      const json = await res.json();
+      const desc = json?.data?.Media?.description;
+      if (desc) {
+        el.textContent = desc.replace(/<[^>]+>/g, "");
+        return;
+      }
+    }
+    // Fallback Wikipedia FR (fonctionne très bien pour les BD franco-belges et mangas)
+    const wikiUrl = `https://fr.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(serieName)}`;
+    const wRes = await fetch(wikiUrl);
+    if (wRes.ok) {
+      const wJson = await wRes.json();
+      if (wJson.extract) {
+        el.textContent = wJson.extract;
+        return;
+      }
+    }
+    el.textContent = "Aucun résumé trouvé automatiquement pour cette série.";
+  } catch {
+    el.textContent = "Résumé indisponible.";
+  }
 }
 
 function closeModal() {
@@ -599,31 +634,22 @@ async function openReader(album) {
       imgEl.classList.remove("hidden");
       renderCurrentPage();
     } else if (album.format === "CBR") {
-      readerState.type = "cbz"; // Même rendu image par image
-      const { Archive } = await import("https://cdn.jsdelivr.net/npm/libarchive.js@2.0.2/dist/libarchive.js");
-      const workerCode = await fetch("https://cdn.jsdelivr.net/npm/libarchive.js@2.0.2/dist/worker-bundle.js").then(r => r.text());
-      const workerBlobUrl = URL.createObjectURL(new Blob([workerCode], { type: "application/javascript" }));
-      Archive.init({ workerUrl: workerBlobUrl });
-      const cbrFile = new File([arrayBuffer], album.name, { type: "application/x-rar-compressed" });
-      const archive = await Archive.open(cbrFile);
-      const extracted = await archive.extractFiles();
-      const allEntries = [];
-      const collectImages = (obj, prefix = "") => {
-        for (const [k, v] of Object.entries(obj)) {
-          const path = prefix ? `${prefix}/${k}` : k;
-          if (v instanceof File) {
-            if (/\.(jpe?g|png|webp|gif)$/i.test(v.name) && !path.includes("__MACOSX")) {
-              allEntries.push({ path, file: v });
-            }
-          } else if (v && typeof v === "object") {
-            collectImages(v, path);
-          }
+      readerState.type = "cbz";
+      const { createExtractorFromData } = await import("https://esm.sh/node-unrar-js@2.0.2");
+      const wasmBinary = await fetch("https://cdn.jsdelivr.net/npm/node-unrar-js@2.0.2/esm/js/unrar.wasm").then(r => r.arrayBuffer());
+      const extractor = await createExtractorFromData({ data: arrayBuffer, wasmBinary });
+      const extracted = extractor.extract();
+      const entries = [];
+      for (const file of extracted.files) {
+        if (!file.fileHeader.flags.directory && /\.(jpe?g|png|webp|gif)$/i.test(file.fileHeader.name) && !file.fileHeader.name.includes("__MACOSX")) {
+          entries.push({
+            path: file.fileHeader.name,
+            blob: new Blob([file.extraction])
+          });
         }
-      };
-      collectImages(extracted);
-      allEntries.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: "base" }));
-
-      readerState.pages = allEntries.map(e => URL.createObjectURL(e.file));
+      }
+      entries.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: "base" }));
+      readerState.pages = entries.map(e => URL.createObjectURL(e.blob));
       readerState.totalPages = readerState.pages.length;
       readerState.currentPage = 1;
       loader.classList.add("hidden");

@@ -432,7 +432,7 @@ body {
   color: var(--text-main);
 }
 
-.serie-row-count.is-complete { color: var(--accent-orange); }
+.serie-row-count.is-complete { color: #2ecc71; }
 
 .serie-progress-bar {
   width: 80px;
@@ -447,6 +447,8 @@ body {
   height: 100%;
   background: var(--accent-orange);
 }
+
+.serie-progress-fill.is-complete { background: #2ecc71; }
 
 /* --- MODE LISTE POUR LES TOMES --- */
 .covers-list {
@@ -619,6 +621,21 @@ body {
 }
 
 .info-row span { color: var(--text-muted); }
+
+.info-summary {
+  margin-top: 12px;
+  font-size: 0.88rem;
+}
+
+.info-summary span { color: var(--text-muted); display: block; margin-bottom: 4px; }
+
+.modal-summary-text {
+  color: var(--text-main);
+  line-height: 1.45;
+  max-height: 130px;
+  overflow-y: auto;
+  font-size: 0.85rem;
+}
 
 /* --- VISIONNEUSE PLEIN ÉCRAN --- */
 .reader-overlay {

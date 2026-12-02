@@ -250,8 +250,14 @@ async function scanCategoryFolder(rootId, category) {
 }
 
 function extractTomeNumber(filename) {
-  const match = filename.match(/(?:tome|t|vol|v|#|\s|^)0*(\d{1,4})(?:\D|$)/i);
-  return match ? parseInt(match[1], 10) : null;
+  const clean = filename.replace(/\.(cbz|pdf)$/i, "");
+  // 1. Chercher un motif explicite : Tome 01, T01, Vol 01, V01, #01
+  const explicit = clean.match(/(?:tome|t\.?|vol\.?|v\.?|#)\s*0*(\d{1,4})(?!\w)/i);
+  if (explicit) return parseInt(explicit[1], 10);
+  // 2. Sinon, prendre le dernier nombre isolé (en ignorant 20th, 1st, 2nd, 3rd)
+  const matches = [...clean.matchAll(/(?:^|[\s\-_([])0*(\d{1,4})(?=$|[\s\-_.)\]])/g)];
+  if (matches.length > 0) return parseInt(matches[matches.length - 1][1], 10);
+  return null;
 }
 
 function computeMissingTomes() {

@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>BDManga — Ma Bibliothèque</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
   <!-- Librairies pour lire les CBZ (ZIP) et PDF directement dans le navigateur -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -203,8 +203,11 @@
       <div class="reader-controls">
         <button id="btn-reader-thumbs" class="btn-reader-ctrl" title="Aperçu des pages">☰ Pages</button>
         <button id="btn-reader-spread" class="btn-reader-ctrl" title="1 ou 2 pages">📖 1 page</button>
-        <button id="btn-reader-direction" class="btn-reader-ctrl" title="Sens de lecture">➡ BD (G→D)</button>
         <span id="reader-page-info" class="reader-page-info">0 / 0</span>
+        <div class="reader-progress-wrap" title="Avancement dans l'album">
+          <div class="reader-progress-bar"><div id="reader-progress-fill" class="reader-progress-fill"></div></div>
+          <span id="reader-progress-pct" class="reader-progress-pct">0%</span>
+        </div>
       </div>
     </div>
     <div id="reader-thumbs-drawer" class="reader-thumbs-drawer hidden"></div>
@@ -219,7 +222,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=15"></script>
+  <script src="app.js?v=16"></script>
 </body>
 
 </html>

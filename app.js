@@ -270,12 +270,6 @@ function bindEvents() {
   document.getElementById("btn-next-page").addEventListener("click", () => {
     readerState.isMangaDirection ? prevPage() : nextPage();
   });
-  document.getElementById("btn-reader-direction").addEventListener("click", () => {
-    readerState.isMangaDirection = !readerState.isMangaDirection;
-    document.getElementById("btn-reader-direction").textContent =
-      readerState.isMangaDirection ? "⬅ Manga (D→G)" : "➡ BD (G→D)";
-    renderCurrentPage();
-  });
   document.getElementById("btn-reader-spread").addEventListener("click", () => {
     readerState.isDoublePage = !readerState.isDoublePage;
     document.getElementById("btn-reader-spread").textContent =
@@ -657,6 +651,7 @@ function renderSeriesGrid(filter, searchQuery = "") {
     return;
   }
 
+  const readSet = getReadSet();
   list.forEach(serie => {
     const mainNums = new Set();
     serie.tomes.forEach(t => {
@@ -671,13 +666,17 @@ function renderSeriesGrid(filter, searchQuery = "") {
 
     const st = getSerieStatus(serie.name);
     const statusLabel = st ? ` • <span style="color:var(--accent-orange)">${st}</span>` : "";
+    const toReadCount = serie.tomes.filter(a => !readSet.has(a.id)).reduce((acc, a) => acc + getAlbumWeight(a), 0);
+    const toReadLabel = toReadCount > 0
+      ? ` • <span style="color:#9aa0a6">📖 ${toReadCount} à lire</span>`
+      : ` • <span style="color:#2ecc71">✓ Tout lu</span>`;
 
     const row = document.createElement("div");
     row.className = "serie-row";
     row.innerHTML = `
       <div class="serie-row-left">
         <div class="serie-row-title">${escapeHtml(serie.name)}</div>
-        <div class="serie-row-cat">${serie.category}${statusLabel}${hsCount > 0 ? ` • +${hsCount} HS` : ""}</div>
+        <div class="serie-row-cat">${serie.category}${statusLabel}${hsCount > 0 ? ` • +${hsCount} HS` : ""}${toReadLabel}</div>
       </div>
       <div class="serie-row-right">
         <div class="serie-row-count ${isComplete ? "is-complete" : ""}">
@@ -929,8 +928,6 @@ async function openReader(album) {
 
   document.getElementById("reader-title").textContent = `${album.serie} ${album.tomeNum ? "- T" + album.tomeNum : ""}`;
   readerState.isMangaDirection = (album.category === "Manga");
-  document.getElementById("btn-reader-direction").textContent =
-    readerState.isMangaDirection ? "⬅ Manga (D→G)" : "➡ BD (G→D)";
 
   try {
     const res = await fetch(`https://www.googleapis.com/drive/v3/files/${album.id}?alt=media`, {
@@ -1022,6 +1019,11 @@ async function renderCurrentPage() {
   document.getElementById("reader-page-info").textContent = p2
     ? `${p1}-${p2} / ${readerState.totalPages}`
     : `${p1} / ${readerState.totalPages}`;
+
+  const currentEnd = p2 || p1;
+  const pct = readerState.totalPages > 0 ? Math.round((currentEnd / readerState.totalPages) * 100) : 0;
+  document.getElementById("reader-progress-fill").style.width = pct + "%";
+  document.getElementById("reader-progress-pct").textContent = pct + "%";
 
   const img1 = document.getElementById("reader-img");
   const img2 = document.getElementById("reader-img-2");

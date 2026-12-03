@@ -731,9 +731,41 @@ body {
   user-select: none;
 }
 
+.reader-stage.is-double {
+  gap: 0;
+}
+
 .reader-stage.is-double .reader-canvas {
-  width: 49%;
-  max-width: 49%;
+  width: auto;
+  max-width: 50%;
+}
+
+.reader-progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.reader-progress-bar {
+  width: 70px;
+  height: 6px;
+  background: var(--bg-dark);
+  border-radius: 3px;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+}
+
+.reader-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--accent-orange);
+  transition: width 0.2s;
+}
+
+.reader-progress-pct {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  min-width: 34px;
 }
 
 .reader-loader {

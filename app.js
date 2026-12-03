@@ -512,10 +512,15 @@ async function scanCategoryFolder(rootId, category) {
   }
 }
 
+function isHorsSerie(filename) {
+  const clean = filename.replace(/\.(cbz|cbr|pdf)$/i, "");
+  return /(?:^|[\s\-_])(?:hs\d*|hors[- ]?s[ée]rie|spin[- ]?off)(?:$|[\s\-_])/i.test(clean);
+}
+
 function extractTomeRange(filename) {
   const clean = filename.replace(/\.(cbz|cbr|pdf)$/i, "");
   // 0. Si c'est un Hors-Série ou Spin-off, jamais de numéro de tome principal
-  if (/(?:^|[\s\-_])(?:hs\d*|hors[- ]?s[ée]rie|spin[- ]?off)(?:$|[\s\-_])/i.test(clean)) {
+  if (isHorsSerie(filename)) {
     return [];
   }
   // 1. Plage avec tiret : T01-02, T01-T02, Tome 1-3
@@ -654,12 +659,15 @@ function renderSeriesGrid(filter, searchQuery = "") {
   const readSet = getReadSet();
   list.forEach(serie => {
     const mainNums = new Set();
+    let oneShotCount = 0;
     serie.tomes.forEach(t => {
+      if (isHorsSerie(t.name)) return;
       if (t.tomeRange && t.tomeRange.length > 0) t.tomeRange.forEach(n => mainNums.add(n));
       else if (t.tomeNum !== null) mainNums.add(t.tomeNum);
+      else oneShotCount++;
     });
-    const mainOwned = mainNums.size;
-    const hsCount = serie.tomes.filter(t => t.tomeNum === null).length;
+    const mainOwned = mainNums.size + oneShotCount;
+    const hsCount = serie.tomes.filter(t => isHorsSerie(t.name)).length;
     const total = mainOwned + serie.missing.length;
     const isComplete = serie.missing.length === 0;
     const pct = total > 0 ? Math.round((mainOwned / total) * 100) : 100;
@@ -738,13 +746,13 @@ function openSerieDetail(serie) {
   if (oldHsHeader) oldHsHeader.remove();
   if (oldHsGrid) oldHsGrid.remove();
 
-  const mainTomes = [...serie.tomes.filter(t => t.tomeNum !== null), ...serie.missing]
+  const mainTomes = [...serie.tomes.filter(t => !isHorsSerie(t.name)), ...serie.missing]
     .sort((a, b) => (a.tomeNum ?? 9999) - (b.tomeNum ?? 9999));
   mainTomes.forEach(item => {
     grid.appendChild(tomesViewMode === "list" ? createTomeListRow(item) : createCoverCard(item));
   });
 
-  const hsTomes = serie.tomes.filter(t => t.tomeNum === null);
+  const hsTomes = serie.tomes.filter(t => isHorsSerie(t.name));
   if (hsTomes.length > 0) {
     const hsHeader = document.createElement("div");
     hsHeader.id = "hs-section-header";

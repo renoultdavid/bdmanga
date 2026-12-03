@@ -437,6 +437,42 @@ body {
 .serie-row:last-child { border-bottom: none; }
 .serie-row:hover { background: rgba(255, 255, 255, 0.04); }
 
+.serie-row-thumb {
+  width: 40px;
+  height: 56px;
+  background: var(--bg-card);
+  border-radius: 3px;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.serie-row-thumb img { width: 100%; height: 100%; object-fit: cover; }
+
+.series-mosaic {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 16px;
+}
+
+.serie-mosaic-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: rgba(0, 0, 0, 0.82);
+  color: var(--accent-orange);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.serie-mosaic-badge.is-complete { color: #2ecc71; }
+
 .serie-row-left { flex: 1; min-width: 0; }
 .serie-row-title { font-weight: 600; font-size: 1rem; color: #fff; }
 .serie-row-cat { font-size: 0.8rem; color: var(--text-muted); margin-top: 2px; }

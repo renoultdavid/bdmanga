@@ -122,6 +122,8 @@ async function saveConfigToDrive() {
   } catch (e) { console.warn("Config save:", e); }
 }
 
+let seriesViewMode = "grid"; // "grid" | "list"
+let currentSeriesFilter = "all";
 let tomesViewMode = "grid"; // "grid" | "list"
 let currentSerie = null;
 let savedSeriesScroll = 0;
@@ -232,6 +234,12 @@ function bindEvents() {
     document.getElementById("sidebar").classList.toggle("open");
   });
 
+  document.getElementById("btn-toggle-series-view").addEventListener("click", () => {
+    seriesViewMode = seriesViewMode === "grid" ? "list" : "grid";
+    document.getElementById("btn-toggle-series-view").textContent =
+      seriesViewMode === "grid" ? "☰ Mode Liste" : "⊞ Mode Mosaïque";
+    renderSeriesGrid(currentSeriesFilter);
+  });
   document.getElementById("btn-back-series").addEventListener("click", () => {
     document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
     document.getElementById("view-series").classList.add("active");
@@ -638,8 +646,10 @@ function updateDashboard() {
 }
 
 function renderSeriesGrid(filter, searchQuery = "") {
+  currentSeriesFilter = filter;
   const grid = document.getElementById("series-grid");
   grid.innerHTML = "";
+  grid.className = seriesViewMode === "list" ? "series-grid" : "series-mosaic";
 
   const list = Object.values(library.series)
     .filter(s => {
@@ -679,24 +689,46 @@ function renderSeriesGrid(filter, searchQuery = "") {
       ? ` • <span style="color:#9aa0a6">📖 ${toReadCount} à lire</span>`
       : ` • <span style="color:#2ecc71">✓ Tout lu</span>`;
 
-    const row = document.createElement("div");
-    row.className = "serie-row";
-    row.innerHTML = `
-      <div class="serie-row-left">
-        <div class="serie-row-title">${escapeHtml(serie.name)}</div>
-        <div class="serie-row-cat">${serie.category}${statusLabel}${hsCount > 0 ? ` • +${hsCount} HS` : ""}${toReadLabel}</div>
-      </div>
-      <div class="serie-row-right">
-        <div class="serie-row-count ${isComplete ? "is-complete" : ""}">
-          ${mainOwned}/${total} ${isComplete ? "✓" : ""}
+    const firstCover = (serie.tomes.find(t => t.thumbnail) || {}).thumbnail || null;
+
+    if (seriesViewMode === "grid") {
+      const card = document.createElement("div");
+      card.className = "cover-card";
+      const thumbHtml = firstCover
+        ? `<img src="${firstCover}" alt="" loading="lazy">`
+        : `<span style="font-size:0.85rem;color:var(--text-muted);padding:8px">${escapeHtml(serie.name)}</span>`;
+      card.innerHTML = `
+        <div class="cover-thumb">
+          ${thumbHtml}
+          <span class="serie-mosaic-badge ${isComplete ? "is-complete" : ""}">${mainOwned}/${total} ${isComplete ? "✓" : ""}</span>
         </div>
-        <div class="serie-progress-bar">
-          <div class="serie-progress-fill ${isComplete ? "is-complete" : ""}" style="width:${pct}%"></div>
+        <div class="cover-title" title="${escapeHtml(serie.name)}">${escapeHtml(serie.name)}</div>
+        <div class="cover-sub">${st ? st : serie.category}${toReadCount > 0 ? ` • 📖 ${toReadCount}` : " • ✓ Lu"}</div>
+      `;
+      card.addEventListener("click", () => openSerieDetail(serie));
+      grid.appendChild(card);
+    } else {
+      const row = document.createElement("div");
+      row.className = "serie-row";
+      const miniThumb = firstCover ? `<img src="${firstCover}" alt="" loading="lazy">` : escapeHtml(serie.name.slice(0, 2).toUpperCase());
+      row.innerHTML = `
+        <div class="serie-row-thumb">${miniThumb}</div>
+        <div class="serie-row-left">
+          <div class="serie-row-title">${escapeHtml(serie.name)}</div>
+          <div class="serie-row-cat">${serie.category}${statusLabel}${hsCount > 0 ? ` • +${hsCount} HS` : ""}${toReadLabel}</div>
         </div>
-      </div>
-    `;
-    row.addEventListener("click", () => openSerieDetail(serie));
-    grid.appendChild(row);
+        <div class="serie-row-right">
+          <div class="serie-row-count ${isComplete ? "is-complete" : ""}">
+            ${mainOwned}/${total} ${isComplete ? "✓" : ""}
+          </div>
+          <div class="serie-progress-bar">
+            <div class="serie-progress-fill ${isComplete ? "is-complete" : ""}" style="width:${pct}%"></div>
+          </div>
+        </div>
+      `;
+      row.addEventListener("click", () => openSerieDetail(serie));
+      grid.appendChild(row);
+    }
   });
 }
 

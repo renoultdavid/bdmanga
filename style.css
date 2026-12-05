@@ -273,6 +273,31 @@ body {
 
 .view-header .page-title { margin-bottom: 0; }
 
+.alpha-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 16px;
+}
+
+.alpha-btn {
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.alpha-btn:hover { border-color: var(--accent-orange); color: #fff; }
+.alpha-btn.active {
+  background: var(--accent-orange);
+  border-color: var(--accent-orange);
+  color: #fff;
+}
+
 /* --- TUILES BDGEST --- */
 .stats-grid {
   display: grid;

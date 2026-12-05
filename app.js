@@ -131,6 +131,7 @@ async function saveConfigToDrive() {
 
 let seriesViewMode = "grid"; // "grid" | "list"
 let currentSeriesFilter = "all";
+let currentAlphaFilter = "ALL";
 let tomesViewMode = "grid"; // "grid" | "list"
 let currentSerie = null;
 let savedSeriesScroll = 0;
@@ -179,6 +180,7 @@ function resizeImageToCover(imgOrCanvas) {
 window.addEventListener("DOMContentLoaded", () => {
   loadSavedSettings();
   bindEvents();
+  buildAlphaBar();
   initGoogleAuth();
 });
 
@@ -675,6 +677,25 @@ function updateDashboard() {
   recent.forEach(album => recentGrid.appendChild(createCoverCard(album)));
 }
 
+function buildAlphaBar() {
+  const bar = document.getElementById("alpha-bar");
+  if (!bar) return;
+  const letters = ["ALL", "0-9", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("")];
+  bar.innerHTML = "";
+  letters.forEach(l => {
+    const btn = document.createElement("button");
+    btn.className = "alpha-btn" + (l === currentAlphaFilter ? " active" : "");
+    btn.textContent = l === "ALL" ? "Tout" : l;
+    btn.addEventListener("click", () => {
+      currentAlphaFilter = l;
+      bar.querySelectorAll(".alpha-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderSeriesGrid(currentSeriesFilter);
+    });
+    bar.appendChild(btn);
+  });
+}
+
 function renderSeriesGrid(filter, searchQuery = "") {
   currentSeriesFilter = filter;
   const grid = document.getElementById("series-grid");
@@ -687,6 +708,14 @@ function renderSeriesGrid(filter, searchQuery = "") {
       if (filter === "manga" && s.category !== "Manga") return false;
       if (filter === "missing" && s.missing.length === 0) return false;
       if (searchQuery && !s.name.toLowerCase().includes(searchQuery)) return false;
+      if (currentAlphaFilter !== "ALL") {
+        const firstChar = s.name.trim().charAt(0).toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        if (currentAlphaFilter === "0-9") {
+          if (!/[0-9]/.test(firstChar)) return false;
+        } else if (firstChar !== currentAlphaFilter) {
+          return false;
+        }
+      }
       return true;
     })
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -941,24 +970,40 @@ function openAlbumModal(item) {
   }
 
   document.getElementById("album-modal").classList.remove("hidden");
-  fetchSerieSummary(item.serie, item.category, item.tomeNum);
+  const albumTitle = item.owned ? extractAlbumTitle(item.name, item.serie) : "";
+  fetchSerieSummary(item.serie, item.category, item.tomeNum, albumTitle);
 }
 
-async function fetchSerieSummary(serieName, category, tomeNum) {
+async function fetchSerieSummary(serieName, category, tomeNum, albumTitle = "") {
   const el = document.getElementById("modal-summary");
   el.textContent = "Recherche du résumé du tome...";
   try {
-    // 1. Google Books FR avec le numéro de tome (4e de couverture de l'éditeur)
-    const queries = tomeNum
-      ? [`"${serieName}" "Tome ${tomeNum}"`, `"${serieName}" "${tomeNum}"`]
-      : [`"${serieName}"`];
+    // 1. Google Books FR : chercher d'abord avec le titre exact ou le numéro de tome
+    const cleanTitle = albumTitle.replace(/^(?:tome|t\.?)\s*\d+\s*[-–:]?\s*/i, "").trim();
+    const queries = [];
+    if (cleanTitle && cleanTitle.length > 3 && !/^\d+$/.test(cleanTitle)) {
+      queries.push(`"${serieName}" "${cleanTitle}"`);
+    }
+    if (tomeNum !== null && tomeNum !== undefined) {
+      queries.push(`intitle:"${serieName}" "Tome ${tomeNum}"`);
+      queries.push(`intitle:"${serieName}" "${tomeNum}"`);
+    }
 
     for (const q of queries) {
-      const gbUrl = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&langRestrict=fr&maxResults=5`;
+      const gbUrl = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&langRestrict=fr&maxResults=8`;
       const gbRes = await fetch(gbUrl);
       if (gbRes.ok) {
         const gbJson = await gbRes.json();
-        const match = (gbJson.items || []).find(it => it.volumeInfo && it.volumeInfo.description);
+        const items = gbJson.items || [];
+        const match = items.find(it => {
+          const info = it.volumeInfo;
+          if (!info || !info.description) return false;
+          if (tomeNum !== null && tomeNum !== undefined) {
+            const t = (info.title || "") + " " + (info.subtitle || "");
+            return new RegExp(`(?:tome|t\\.?|vol\\.?|#)?\\s*0*${tomeNum}(?!\\d)`, "i").test(t);
+          }
+          return true;
+        });
         if (match) {
           el.textContent = match.volumeInfo.description.replace(/<[^>]+>/g, "");
           return;
@@ -966,17 +1011,17 @@ async function fetchSerieSummary(serieName, category, tomeNum) {
       }
     }
 
-    // 2. Fallback Wikipedia FR
+    // 2. Fallback Wikipedia FR (résumé général de la série)
     const wikiUrl = `https://fr.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(serieName)}`;
     const wRes = await fetch(wikiUrl);
     if (wRes.ok) {
       const wJson = await wRes.json();
       if (wJson.extract) {
-        el.textContent = wJson.extract;
+        el.textContent = "Résumé de la série : " + wJson.extract;
         return;
       }
     }
-    el.textContent = "Aucun résumé trouvé pour ce tome.";
+    el.textContent = "Aucun résumé spécifique trouvé pour ce tome.";
   } catch {
     el.textContent = "Résumé indisponible.";
   }

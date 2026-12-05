@@ -338,6 +338,7 @@ function bindEvents() {
   // Glisser-déposer à la souris sur iMac quand on est zoomé
   stage.addEventListener("mousedown", (e) => {
     if (zoomScale <= 1) return;
+    e.preventDefault();
     isDragging = true;
     dragStartX = e.clientX - panX;
     dragStartY = e.clientY - panY;

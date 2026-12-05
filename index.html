@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>BDManga — Ma Bibliothèque</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=9">
   <!-- Librairies pour lire les CBZ (ZIP) et PDF directement dans le navigateur -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -117,8 +117,9 @@
           </div>
 
           <div class="panel">
-            <div class="panel-header">
-              <h3>Derniers ajouts dans ma bibliothèque</h3>
+            <div class="panel-header panel-tabs">
+              <button class="panel-tab active" data-dash-tab="recent">Derniers ajouts</button>
+              <button class="panel-tab" data-dash-tab="read">Derniers lus</button>
             </div>
             <div id="recent-grid" class="covers-grid"></div>
           </div>
@@ -224,7 +225,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=21"></script>
+  <script src="app.js?v=22"></script>
 </body>
 
 </html>

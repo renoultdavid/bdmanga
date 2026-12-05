@@ -129,6 +129,7 @@ async function saveConfigToDrive() {
   } catch (e) { console.warn("Config save:", e); }
 }
 
+let currentDashTab = "recent"; // "recent" | "read"
 let seriesViewMode = "grid"; // "grid" | "list"
 let currentSeriesFilter = "all";
 let currentAlphaFilter = "ALL";
@@ -232,6 +233,15 @@ function bindEvents() {
     btn.addEventListener("click", () => {
       switchView(btn.dataset.view);
       document.getElementById("sidebar").classList.remove("open");
+    });
+  });
+
+  document.querySelectorAll(".panel-tab").forEach(tab => {
+    tab.addEventListener("click", () => {
+      currentDashTab = tab.dataset.dashTab;
+      document.querySelectorAll(".panel-tab").forEach(t => t.classList.remove("active"));
+      tab.classList.add("active");
+      updateDashboard();
     });
   });
 
@@ -668,13 +678,19 @@ function updateDashboard() {
   const toReadCount = totalOwned - readCount;
   document.getElementById("stat-read").textContent = `${readCount} / ${toReadCount}`;
 
-  const recent = [...library.albums]
-    .sort((a, b) => new Date(b.createdTime) - new Date(a.createdTime))
-    .slice(0, 18);
+  let listToShow = [];
+  if (currentDashTab === "read") {
+    const byId = new Map(library.albums.map(a => [a.id, a]));
+    listToShow = [...userConfig.readAlbums].reverse().map(id => byId.get(id)).filter(Boolean).slice(0, 18);
+  } else {
+    listToShow = [...library.albums]
+      .sort((a, b) => new Date(b.createdTime) - new Date(a.createdTime))
+      .slice(0, 18);
+  }
 
   const recentGrid = document.getElementById("recent-grid");
   recentGrid.innerHTML = "";
-  recent.forEach(album => recentGrid.appendChild(createCoverCard(album)));
+  listToShow.forEach(album => recentGrid.appendChild(createCoverCard(album)));
 }
 
 function buildAlphaBar() {

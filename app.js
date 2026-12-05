@@ -98,26 +98,33 @@ async function saveConfigToDrive() {
   if (!accessToken) return;
   try {
     const content = JSON.stringify(userConfig);
-    if (configFileId) {
-      await fetch(`https://www.googleapis.com/upload/drive/v3/files/${configFileId}?uploadType=media`, {
-        method: "PATCH",
-        headers: { Authorization: "Bearer " + accessToken, "Content-Type": "application/json" },
-        body: content
-      });
-    } else {
-      const metadata = { name: CONFIG_FILENAME, mimeType: "application/json" };
-      const form = new FormData();
-      form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
-      form.append("file", new Blob([content], { type: "application/json" }));
-      const res = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart", {
-        method: "POST",
-        headers: { Authorization: "Bearer " + accessToken },
-        body: form
-      });
-      if (res.ok) {
-        const created = await res.json();
-        configFileId = created.id;
+    const doSave = async () => {
+      if (configFileId) {
+        return fetch(`https://www.googleapis.com/upload/drive/v3/files/${configFileId}?uploadType=media`, {
+          method: "PATCH",
+          headers: { Authorization: "Bearer " + accessToken, "Content-Type": "application/json" },
+          body: content
+        });
+      } else {
+        const metadata = { name: CONFIG_FILENAME, mimeType: "application/json" };
+        const form = new FormData();
+        form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
+        form.append("file", new Blob([content], { type: "application/json" }));
+        return fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + accessToken },
+          body: form
+        });
       }
+    };
+    let res = await doSave();
+    if (res.status === 401 && tokenClient) {
+      tokenClient.requestAccessToken({ prompt: "" });
+      return;
+    }
+    if (!configFileId && res.ok) {
+      const created = await res.json();
+      configFileId = created.id;
     }
   } catch (e) { console.warn("Config save:", e); }
 }
@@ -324,8 +331,30 @@ function bindEvents() {
     const delta = e.deltaY < 0 ? 0.2 : -0.2;
     zoomScale = Math.min(4, Math.max(1, zoomScale + delta));
     if (zoomScale === 1) { panX = 0; panY = 0; }
+    stage.style.cursor = zoomScale > 1 ? "grab" : "";
     applyZoom();
   }, { passive: false });
+
+  // Glisser-déposer à la souris sur iMac quand on est zoomé
+  stage.addEventListener("mousedown", (e) => {
+    if (zoomScale <= 1) return;
+    isDragging = true;
+    dragStartX = e.clientX - panX;
+    dragStartY = e.clientY - panY;
+    stage.style.cursor = "grabbing";
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (!isDragging || zoomScale <= 1) return;
+    panX = e.clientX - dragStartX;
+    panY = e.clientY - dragStartY;
+    applyZoom();
+  });
+  window.addEventListener("mouseup", () => {
+    if (isDragging) {
+      isDragging = false;
+      stage.style.cursor = zoomScale > 1 ? "grab" : "";
+    }
+  });
 
   stage.addEventListener("touchstart", e => {
     if (e.touches.length === 2) {
@@ -784,7 +813,9 @@ function openSerieDetail(serie) {
     grid.appendChild(tomesViewMode === "list" ? createTomeListRow(item) : createCoverCard(item));
   });
 
-  const hsTomes = serie.tomes.filter(t => isHorsSerie(t.name));
+  const hsTomes = serie.tomes
+    .filter(t => isHorsSerie(t.name))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
   if (hsTomes.length > 0) {
     const hsHeader = document.createElement("div");
     hsHeader.id = "hs-section-header";

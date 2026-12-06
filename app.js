@@ -534,12 +534,11 @@ async function scanCategoryFolder(rootId, category) {
     const imageByBase = {};
     const imageByTome = {};
     for (const img of imageFiles) {
-      const base = img.name.replace(/\.(jpe?g|png|webp)$/i, "").toLowerCase();
-      if (img.thumbnailLink) {
-        imageByBase[base] = img.thumbnailLink;
-        const tNum = extractTomeNumber(img.name);
-        if (tNum !== null) imageByTome[tNum] = img.thumbnailLink;
-      }
+      const base = img.name.replace(/\.(jpe?g|png|webp)$/i, "").toLowerCase().trim();
+      const thumbUrl = img.thumbnailLink || `https://drive.google.com/thumbnail?id=${img.id}&sz=w300`;
+      imageByBase[base] = thumbUrl;
+      const tNum = extractTomeNumber(img.name);
+      if (tNum !== null) imageByTome[tNum] = thumbUrl;
     }
 
     if (!library.series[folder.name]) {

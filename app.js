@@ -119,8 +119,12 @@ async function saveConfigToDrive() {
     };
     let res = await doSave();
     if (res.status === 401 && tokenClient) {
+      pendingSaveAfterAuth = true;
       tokenClient.requestAccessToken({ prompt: "" });
       return;
+    }
+    if (!res.ok) {
+      alert("⚠️ Impossible de synchroniser sur Google Drive (erreur " + res.status + ").");
     }
     if (!configFileId && res.ok) {
       const created = await res.json();
@@ -185,6 +189,8 @@ window.addEventListener("DOMContentLoaded", () => {
   initGoogleAuth();
 });
 
+let pendingSaveAfterAuth = false;
+
 function initGoogleAuth() {
   if (typeof google === "undefined" || !google.accounts) {
     setTimeout(initGoogleAuth, 300);
@@ -199,6 +205,11 @@ function initGoogleAuth() {
         return;
       }
       accessToken = resp.access_token;
+      if (pendingSaveAfterAuth) {
+        pendingSaveAfterAuth = false;
+        saveConfigToDrive();
+        return;
+      }
       onLoginSuccess();
     }
   });

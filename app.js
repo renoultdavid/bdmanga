@@ -15,6 +15,7 @@ let library = {
 };
 
 let readerState = {
+  albumId: null,
   type: null, // 'cbz' | 'pdf'
   pages: [],  // Pour CBZ: array de Blob URLs
   pdfDoc: null,
@@ -40,7 +41,8 @@ let userConfig = {
   readAlbums: JSON.parse(localStorage.getItem("bdmanga_read_albums") || "[]"),
   serieStatus: JSON.parse(localStorage.getItem("bdmanga_serie_status") || "{}"),
   serieTotals: JSON.parse(localStorage.getItem("bdmanga_serie_totals") || "{}"),
-  ignoredMissing: JSON.parse(localStorage.getItem("bdmanga_ignored_missing") || "{}")
+  ignoredMissing: JSON.parse(localStorage.getItem("bdmanga_ignored_missing") || "{}"),
+  inProgress: JSON.parse(localStorage.getItem("bdmanga_in_progress") || "{}")
 };
 
 function getSerieStatus(name) {
@@ -59,8 +61,12 @@ function getReadSet() {
 
 function toggleAlbumRead(albumId) {
   const set = getReadSet();
-  if (set.has(albumId)) set.delete(albumId);
-  else set.add(albumId);
+  if (set.has(albumId)) {
+    set.delete(albumId);
+  } else {
+    set.add(albumId);
+    delete userConfig.inProgress[albumId]; // Retire de "Lectures en cours" quand marqué Lu
+  }
   userConfig.readAlbums = [...set];
   saveConfigToDrive();
   updateDashboard();
@@ -81,10 +87,13 @@ async function loadConfigFromDrive() {
         userConfig.serieStatus = remote.serieStatus || {};
         userConfig.serieTotals = remote.serieTotals || {};
         userConfig.ignoredMissing = remote.ignoredMissing || {};
+        userConfig.inProgress = remote.inProgress || {};
         localStorage.setItem("bdmanga_read_albums", JSON.stringify(userConfig.readAlbums));
         localStorage.setItem("bdmanga_serie_status", JSON.stringify(userConfig.serieStatus));
         localStorage.setItem("bdmanga_serie_totals", JSON.stringify(userConfig.serieTotals));
         localStorage.setItem("bdmanga_ignored_missing", JSON.stringify(userConfig.ignoredMissing));
+  localStorage.setItem("bdmanga_in_progress", JSON.stringify(userConfig.inProgress));
+        localStorage.setItem("bdmanga_in_progress", JSON.stringify(userConfig.inProgress));
       }
     }
   } catch (e) { console.warn("Config load:", e); }
@@ -95,6 +104,7 @@ async function saveConfigToDrive() {
   localStorage.setItem("bdmanga_serie_status", JSON.stringify(userConfig.serieStatus));
   localStorage.setItem("bdmanga_serie_totals", JSON.stringify(userConfig.serieTotals));
   localStorage.setItem("bdmanga_ignored_missing", JSON.stringify(userConfig.ignoredMissing));
+  localStorage.setItem("bdmanga_in_progress", JSON.stringify(userConfig.inProgress));
   if (!accessToken) return;
   try {
     const content = JSON.stringify(userConfig);
@@ -692,6 +702,13 @@ function updateDashboard() {
   if (currentDashTab === "read") {
     const byId = new Map(library.albums.map(a => [a.id, a]));
     listToShow = [...userConfig.readAlbums].reverse().map(id => byId.get(id)).filter(Boolean).slice(0, 18);
+  } else if (currentDashTab === "progress") {
+    const byId = new Map(library.albums.map(a => [a.id, a]));
+    listToShow = Object.entries(userConfig.inProgress)
+      .sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0))
+      .map(([id]) => byId.get(id))
+      .filter(Boolean)
+      .slice(0, 18);
   } else {
     listToShow = [...library.albums]
       .sort((a, b) => new Date(b.createdTime) - new Date(a.createdTime))
@@ -1070,6 +1087,7 @@ async function openReader(album) {
   pdfCanvas.classList.add("hidden");
 
   document.getElementById("reader-title").textContent = `${album.serie} ${album.tomeNum ? "- T" + album.tomeNum : ""}`;
+  readerState.albumId = album.id;
   readerState.isMangaDirection = (album.category === "Manga");
 
   try {
@@ -1094,7 +1112,8 @@ async function openReader(album) {
         readerState.pages.push(URL.createObjectURL(blob));
       }
       readerState.totalPages = readerState.pages.length;
-      readerState.currentPage = 1;
+      const savedProg = userConfig.inProgress[album.id];
+      readerState.currentPage = (savedProg && savedProg.page <= readerState.totalPages) ? savedProg.page : 1;
       if (!album.thumbnail && readerState.pages[0]) {
         const img = new Image();
         img.onload = () => {
@@ -1125,7 +1144,8 @@ async function openReader(album) {
       entries.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: "base" }));
       readerState.pages = entries.map(e => URL.createObjectURL(e.blob));
       readerState.totalPages = readerState.pages.length;
-      readerState.currentPage = 1;
+      const savedProg = userConfig.inProgress[album.id];
+      readerState.currentPage = (savedProg && savedProg.page <= readerState.totalPages) ? savedProg.page : 1;
       loader.classList.add("hidden");
       imgEl.classList.remove("hidden");
       renderCurrentPage();
@@ -1133,7 +1153,8 @@ async function openReader(album) {
       readerState.type = "pdf";
       readerState.pdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
       readerState.totalPages = readerState.pdfDoc.numPages;
-      readerState.currentPage = 1;
+      const savedProg = userConfig.inProgress[album.id];
+      readerState.currentPage = (savedProg && savedProg.page <= readerState.totalPages) ? savedProg.page : 1;
       loader.classList.add("hidden");
       pdfCanvas.classList.remove("hidden");
       renderCurrentPage();
@@ -1167,6 +1188,15 @@ async function renderCurrentPage() {
   const pct = readerState.totalPages > 0 ? Math.round((currentEnd / readerState.totalPages) * 100) : 0;
   document.getElementById("reader-progress-fill").style.width = pct + "%";
   document.getElementById("reader-progress-pct").textContent = pct + "%";
+
+  if (readerState.albumId && readerState.totalPages > 0 && !getReadSet().has(readerState.albumId)) {
+    userConfig.inProgress[readerState.albumId] = {
+      page: p1,
+      total: readerState.totalPages,
+      updatedAt: Date.now()
+    };
+    saveConfigToDrive();
+  }
 
   const img1 = document.getElementById("reader-img");
   const img2 = document.getElementById("reader-img-2");

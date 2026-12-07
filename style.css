@@ -372,6 +372,9 @@ body {
 .cover-card {
   cursor: pointer;
   transition: transform 0.15s;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
 }
 
 .cover-card:hover { transform: translateY(-3px); }
@@ -496,9 +499,8 @@ body {
 }
 
 .btn-read-toggle {
-  margin-top: 5px;
-  width: 100%;
-  padding: 3px 6px;
+  margin-top: auto;
+  padding: 4px 6px;
   font-size: 0.72rem;
   border-radius: 3px;
   border: 1px solid var(--border-color);

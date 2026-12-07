@@ -1094,12 +1094,18 @@ async function openReader(album) {
     const res = await fetch(`https://www.googleapis.com/drive/v3/files/${album.id}?alt=media`, {
       headers: { Authorization: "Bearer " + accessToken }
     });
+    if (res.status === 401) {
+      if (tokenClient) tokenClient.requestAccessToken({ prompt: "" });
+      throw new Error("Session Google expirée, reconnexion en cours... Réessaie dans 2 secondes.");
+    }
+    if (!res.ok) throw new Error("Erreur Drive (" + res.status + ")");
     const arrayBuffer = await res.arrayBuffer();
 
-    const header = new Uint8Array(arrayBuffer.slice(0, 2));
+    const header = new Uint8Array(arrayBuffer.slice(0, 4));
     const isZipMagic = header[0] === 0x50 && header[1] === 0x4B; // "PK"
+    const isRarMagic = header[0] === 0x52 && header[1] === 0x61 && header[2] === 0x72 && header[3] === 0x21; // "Rar!"
 
-    if (album.format === "CBZ" || (album.format === "CBR" && isZipMagic)) {
+    if (isZipMagic || (album.format === "CBZ" && !isRarMagic)) {
       readerState.type = "cbz";
       const zip = await JSZip.loadAsync(arrayBuffer);
       const imageFiles = Object.keys(zip.files)
@@ -1126,7 +1132,7 @@ async function openReader(album) {
       loader.classList.add("hidden");
       imgEl.classList.remove("hidden");
       renderCurrentPage();
-    } else if (album.format === "CBR") {
+    } else if (isRarMagic || album.format === "CBR") {
       readerState.type = "cbz";
       const { createExtractorFromData } = await import("https://esm.sh/node-unrar-js@2.0.2");
       const wasmBinary = await fetch("https://cdn.jsdelivr.net/npm/node-unrar-js@2.0.2/esm/js/unrar.wasm").then(r => r.arrayBuffer());

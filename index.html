@@ -149,6 +149,12 @@
           <div id="serie-tomes-grid" class="covers-grid"></div>
         </section>
 
+        <!-- VUE À LIRE (REGROUPÉE PAR SÉRIE) -->
+        <section id="view-toread" class="view">
+          <h2 class="page-title" id="toread-view-title">📖 Mes albums à lire</h2>
+          <div id="toread-container"></div>
+        </section>
+
         <!-- VUE PARAMÈTRES DOSSIERS DRIVE -->
         <section id="view-settings" class="view">
           <h2 class="page-title">⚙️ Configuration des dossiers Google Drive</h2>
@@ -182,12 +188,14 @@
         <div class="modal-cover-col">
           <div id="modal-cover-box" class="modal-cover-box"></div>
           <button id="btn-read-album" class="btn-read">📖 Lire cet album</button>
+          <button id="btn-modal-toggle-read" class="btn-secondary" style="width:100%">○ À lire</button>
         </div>
         <div class="modal-info-col">
           <div class="info-row"><span>Série :</span> <strong id="modal-serie-name"></strong></div>
           <div class="info-row"><span>Tome :</span> <strong id="modal-tome-num"></strong></div>
           <div class="info-row"><span>Catégorie :</span> <strong id="modal-category"></strong></div>
           <div class="info-row"><span>Format :</span> <strong id="modal-format"></strong></div>
+          <div class="info-row"><span>Ma note :</span> <div id="modal-stars" class="modal-stars"></div></div>
           <div class="info-row"><span>Statut :</span> <strong id="modal-status"></strong></div>
           <div class="info-row"><span>Fichier Drive :</span> <code id="modal-filename"></code></div>
           <div class="info-summary">
@@ -226,7 +234,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=27"></script>
+  <script src="app.js?v=28"></script>
 </body>
 
 </html>

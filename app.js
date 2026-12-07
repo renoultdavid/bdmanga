@@ -42,7 +42,8 @@ let userConfig = {
   serieStatus: JSON.parse(localStorage.getItem("bdmanga_serie_status") || "{}"),
   serieTotals: JSON.parse(localStorage.getItem("bdmanga_serie_totals") || "{}"),
   ignoredMissing: JSON.parse(localStorage.getItem("bdmanga_ignored_missing") || "{}"),
-  inProgress: JSON.parse(localStorage.getItem("bdmanga_in_progress") || "{}")
+  inProgress: JSON.parse(localStorage.getItem("bdmanga_in_progress") || "{}"),
+  ratings: JSON.parse(localStorage.getItem("bdmanga_ratings") || "{}")
 };
 
 function getSerieStatus(name) {
@@ -93,7 +94,9 @@ async function loadConfigFromDrive() {
         localStorage.setItem("bdmanga_serie_totals", JSON.stringify(userConfig.serieTotals));
         localStorage.setItem("bdmanga_ignored_missing", JSON.stringify(userConfig.ignoredMissing));
   localStorage.setItem("bdmanga_in_progress", JSON.stringify(userConfig.inProgress));
+  localStorage.setItem("bdmanga_ratings", JSON.stringify(userConfig.ratings));
         localStorage.setItem("bdmanga_in_progress", JSON.stringify(userConfig.inProgress));
+  localStorage.setItem("bdmanga_ratings", JSON.stringify(userConfig.ratings));
       }
     }
   } catch (e) { console.warn("Config load:", e); }
@@ -105,6 +108,7 @@ async function saveConfigToDrive() {
   localStorage.setItem("bdmanga_serie_totals", JSON.stringify(userConfig.serieTotals));
   localStorage.setItem("bdmanga_ignored_missing", JSON.stringify(userConfig.ignoredMissing));
   localStorage.setItem("bdmanga_in_progress", JSON.stringify(userConfig.inProgress));
+  localStorage.setItem("bdmanga_ratings", JSON.stringify(userConfig.ratings));
   if (!accessToken) return;
   try {
     const content = JSON.stringify(userConfig);
@@ -673,9 +677,40 @@ function switchView(viewName) {
     };
     document.getElementById("series-view-title").textContent = titles[viewName];
     renderSeriesGrid(viewName);
+  } else if (viewName === "toread") {
+    document.getElementById("view-toread").classList.add("active");
+    renderToReadView();
   } else {
     document.getElementById("view-" + viewName).classList.add("active");
   }
+}
+
+function renderToReadView() {
+  const container = document.getElementById("toread-container");
+  container.innerHTML = "";
+  const readSet = getReadSet();
+  const seriesList = Object.values(library.series).sort((a, b) => a.name.localeCompare(b.name));
+  let totalToRead = 0;
+
+  seriesList.forEach(serie => {
+    const unread = serie.tomes.filter(t => !readSet.has(t.id));
+    if (unread.length === 0) return;
+    totalToRead += unread.reduce((acc, t) => acc + getAlbumWeight(t), 0);
+
+    const group = document.createElement("div");
+    group.className = "toread-serie-group";
+    const title = document.createElement("div");
+    title.className = "toread-serie-title";
+    title.textContent = `${serie.name} (${unread.length})`;
+    const grid = document.createElement("div");
+    grid.className = "covers-grid";
+    unread.forEach(album => grid.appendChild(createCoverCard(album)));
+    group.appendChild(title);
+    group.appendChild(grid);
+    container.appendChild(group);
+  });
+
+  document.getElementById("toread-view-title").textContent = `📖 Mes ${totalToRead} albums à lire`;
 }
 
 function getAlbumWeight(album) {
@@ -805,7 +840,7 @@ function renderSeriesGrid(filter, searchQuery = "") {
           <span class="serie-mosaic-badge ${isComplete ? "is-complete" : ""}">${mainOwned}/${total} ${isComplete ? "✓" : ""}</span>
         </div>
         <div class="cover-title" title="${escapeHtml(serie.name)}">${escapeHtml(serie.name)}</div>
-        <div class="cover-sub">${st ? st : serie.category}${toReadCount > 0 ? ` • 📖 ${toReadCount}` : " • ✓ Lu"}</div>
+        <div class="cover-sub ${toReadCount === 0 ? "is-all-read" : ""}">${st ? st : serie.category}${toReadCount > 0 ? ` • 📖 ${toReadCount}` : " • ✓ Lu"}</div>
       `;
       card.addEventListener("click", () => openSerieDetail(serie));
       grid.appendChild(card);
@@ -1012,6 +1047,43 @@ function openAlbumModal(item) {
     };
   }
 
+  const btnModalRead = document.getElementById("btn-modal-toggle-read");
+  if (item.owned) {
+    btnModalRead.classList.remove("hidden");
+    const updateModalReadBtn = () => {
+      const r = getReadSet().has(item.id);
+      btnModalRead.textContent = r ? "✓ Lu" : "○ À lire";
+      btnModalRead.style.borderColor = r ? "#2ecc71" : "";
+      btnModalRead.style.color = r ? "#2ecc71" : "";
+    };
+    updateModalReadBtn();
+    btnModalRead.onclick = () => {
+      toggleAlbumRead(item.id);
+      updateModalReadBtn();
+    };
+  } else {
+    btnModalRead.classList.add("hidden");
+  }
+
+  const starsEl = document.getElementById("modal-stars");
+  starsEl.innerHTML = "";
+  if (item.owned) {
+    const curRating = userConfig.ratings[item.id] || 0;
+    for (let s = 1; s <= 5; s++) {
+      const sb = document.createElement("button");
+      sb.className = "star-btn" + (s <= curRating ? " active" : "");
+      sb.textContent = "★";
+      sb.onclick = () => {
+        userConfig.ratings[item.id] = s;
+        saveConfigToDrive();
+        openAlbumModal(item);
+      };
+      starsEl.appendChild(sb);
+    }
+  } else {
+    starsEl.textContent = "—";
+  }
+
   document.getElementById("album-modal").classList.remove("hidden");
   const albumTitle = item.owned ? extractAlbumTitle(item.name, item.serie) : "";
   fetchSerieSummary(item.serie, item.category, item.tomeNum, albumTitle);
@@ -1054,16 +1126,6 @@ async function fetchSerieSummary(serieName, category, tomeNum, albumTitle = "") 
       }
     }
 
-    // 2. Fallback Wikipedia FR (résumé général de la série)
-    const wikiUrl = `https://fr.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(serieName)}`;
-    const wRes = await fetch(wikiUrl);
-    if (wRes.ok) {
-      const wJson = await wRes.json();
-      if (wJson.extract) {
-        el.textContent = "Résumé de la série : " + wJson.extract;
-        return;
-      }
-    }
     el.textContent = "Aucun résumé spécifique trouvé pour ce tome.";
   } catch {
     el.textContent = "Résumé indisponible.";

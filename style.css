@@ -439,6 +439,37 @@ body {
   margin-top: 2px;
 }
 
+.cover-sub.is-all-read {
+  color: #2ecc71;
+  font-weight: 600;
+}
+
+.modal-stars {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.star-btn {
+  background: none;
+  border: none;
+  font-size: 1.15rem;
+  cursor: pointer;
+  color: var(--text-muted);
+  padding: 0;
+}
+
+.star-btn.active { color: #f1c40f; }
+
+.toread-serie-group { margin-bottom: 26px; }
+.toread-serie-title {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #fff;
+  margin-bottom: 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-color);
+}
+
 .btn-read-toggle {
   margin-top: 5px;
   width: 100%;

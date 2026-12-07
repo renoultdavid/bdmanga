@@ -107,7 +107,10 @@ async function loadConfigFromDrive() {
   } catch (e) { console.warn("Config load:", e); }
 }
 
-async function saveConfigToDrive() {
+let saveTimer = null;
+let isSavingConfig = false;
+
+function saveConfigToDrive() {
   localStorage.setItem("bdmanga_read_albums", JSON.stringify(userConfig.readAlbums));
   localStorage.setItem("bdmanga_serie_status", JSON.stringify(userConfig.serieStatus));
   localStorage.setItem("bdmanga_serie_totals", JSON.stringify(userConfig.serieTotals));
@@ -116,6 +119,13 @@ async function saveConfigToDrive() {
   localStorage.setItem("bdmanga_ratings", JSON.stringify(userConfig.ratings));
   localStorage.setItem("bdmanga_read_dates", JSON.stringify(userConfig.readDates));
   if (!accessToken) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushConfigToDrive, 500);
+}
+
+async function flushConfigToDrive() {
+  if (!accessToken || isSavingConfig) return;
+  isSavingConfig = true;
   try {
     const content = JSON.stringify(userConfig);
     const doSave = async () => {
@@ -150,7 +160,11 @@ async function saveConfigToDrive() {
       const created = await res.json();
       configFileId = created.id;
     }
-  } catch (e) { console.warn("Config save:", e); }
+  } catch (e) {
+    console.warn("Config save:", e);
+  } finally {
+    isSavingConfig = false;
+  }
 }
 
 let currentDashTab = "recent"; // "recent" | "read"
@@ -965,6 +979,24 @@ function openSerieDetail(serie) {
     updateDashboard();
     openSerieDetail(serie);
     renderSeriesGrid("all");
+  };
+
+  const btnMarkAll = document.getElementById("btn-serie-mark-all-read");
+  btnMarkAll.onclick = () => {
+    const set = getReadSet();
+    const now = Date.now();
+    serie.tomes.forEach(t => {
+      if (!set.has(t.id)) {
+        set.add(t.id);
+        userConfig.readDates[t.id] = now;
+      }
+      delete userConfig.inProgress[t.id];
+    });
+    userConfig.readAlbums = [...set];
+    saveConfigToDrive();
+    updateDashboard();
+    openSerieDetail(serie);
+    renderSeriesGrid(currentSeriesFilter);
   };
 
   const grid = document.getElementById("serie-tomes-grid");

@@ -428,9 +428,8 @@ body {
   font-weight: 600;
   margin-top: 7px;
   color: var(--text-main);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.3;
+  word-break: break-word;
 }
 
 .cover-sub {

@@ -1056,12 +1056,12 @@ function createTomeListRow(item) {
 }
 
 function extractAlbumTitle(filename, serieName) {
-  let title = filename.replace(/\.(cbz|pdf)$/i, "");
+  let title = filename.replace(/\.(cbz|cbr|pdf)$/i, "");
   // Retirer le nom de la série au début si présent
   const escSerie = serieName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   title = title.replace(new RegExp("^" + escSerie + "\\s*[-–_:]?\\s*", "i"), "");
-  // Retirer les mentions techniques entre parenthèses/crochets à la fin (ex: (2717p), [FR])
-  title = title.replace(/\s*[\(\[]\d+p[\)\]]/gi, "").trim();
+  // Retirer tout ce qui est entre parenthèses (...) ou crochets [...]
+  title = title.replace(/\s*[\(\[][^\)\]]*[\)\]]/g, "").trim();
   return title || filename;
 }
 

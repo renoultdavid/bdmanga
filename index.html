@@ -79,9 +79,11 @@
         </div>
         <nav class="sidebar-nav">
           <button class="nav-item active" data-view="dashboard">🏠 Accueil</button>
-          <button class="nav-item" data-view="series">📚 Séries</button>
-          <button class="nav-item" data-view="bd">💬 Bandes Dessinées</button>
-          <button class="nav-item" data-view="manga">⛩️ Mangas</button>
+          <button class="nav-item" id="btn-nav-series" data-view="series">📚 Séries <span style="float:right">▾</span></button>
+          <div id="nav-series-sub" class="nav-submenu">
+            <button class="nav-item nav-subitem" data-view="bd">💬 Bandes Dessinées</button>
+            <button class="nav-item nav-subitem" data-view="manga">⛩️ Mangas</button>
+          </div>
           <button class="nav-item" data-view="toread">📖 À lire</button>
           <button class="nav-item" data-view="lectures">📅 Lectures</button>
           <button class="nav-item" data-view="missing">🌑 Manquants</button>
@@ -204,6 +206,7 @@
           <div class="info-row"><span>Catégorie :</span> <strong id="modal-category"></strong></div>
           <div class="info-row"><span>Format :</span> <strong id="modal-format"></strong></div>
           <div class="info-row"><span>Ma note :</span> <div id="modal-stars" class="modal-stars"></div></div>
+          <div class="info-row" id="modal-read-date-row"><span>Lu en :</span> <input type="month" id="modal-read-month" class="modal-month-input"></div>
           <div class="info-row"><span>Statut :</span> <strong id="modal-status"></strong></div>
           <div class="info-row"><span>Fichier Drive :</span> <code id="modal-filename"></code></div>
           <div class="info-summary">
@@ -242,7 +245,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=29"></script>
+  <script src="app.js?v=30"></script>
 </body>
 
 </html>

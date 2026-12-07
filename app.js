@@ -262,6 +262,9 @@ function bindEvents() {
   // Navigation sidebar
   document.querySelectorAll(".nav-item").forEach(btn => {
     btn.addEventListener("click", () => {
+      if (btn.id === "btn-nav-series") {
+        document.getElementById("nav-series-sub").classList.toggle("collapsed");
+      }
       switchView(btn.dataset.view);
       document.getElementById("sidebar").classList.remove("open");
     });
@@ -756,10 +759,14 @@ function renderToReadView() {
     group.className = "toread-serie-group";
     const title = document.createElement("div");
     title.className = "toread-serie-title";
-    title.textContent = `${serie.name} (${unread.length})`;
+    title.innerHTML = `<span>▸ ${escapeHtml(serie.name)}</span><span style="color:var(--accent-orange)">${unread.length}</span>`;
     const grid = document.createElement("div");
-    grid.className = "covers-grid";
+    grid.className = "covers-grid hidden";
     unread.forEach(album => grid.appendChild(createCoverCard(album)));
+    title.addEventListener("click", () => {
+      const isHidden = grid.classList.toggle("hidden");
+      title.firstElementChild.textContent = `${isHidden ? "▸" : "▾"} ${serie.name}`;
+    });
     group.appendChild(title);
     group.appendChild(grid);
     container.appendChild(group);
@@ -1137,6 +1144,30 @@ function openAlbumModal(item) {
     }
   } else {
     starsEl.textContent = "—";
+  }
+
+  const dateRow = document.getElementById("modal-read-date-row");
+  const monthInput = document.getElementById("modal-read-month");
+  if (item.owned && getReadSet().has(item.id)) {
+    dateRow.classList.remove("hidden");
+    const ts = userConfig.readDates[item.id];
+    if (ts) {
+      const d = new Date(ts);
+      monthInput.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    } else {
+      monthInput.value = "";
+    }
+    monthInput.onchange = () => {
+      if (monthInput.value) {
+        const [y, m] = monthInput.value.split("-").map(Number);
+        userConfig.readDates[item.id] = new Date(y, m - 1, 15).getTime();
+      } else {
+        delete userConfig.readDates[item.id];
+      }
+      saveConfigToDrive();
+    };
+  } else {
+    dateRow.classList.add("hidden");
   }
 
   document.getElementById("album-modal").classList.remove("hidden");

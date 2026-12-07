@@ -460,14 +460,40 @@ body {
 
 .star-btn.active { color: #f1c40f; }
 
-.toread-serie-group { margin-bottom: 26px; }
+.toread-serie-group { margin-bottom: 10px; }
 .toread-serie-title {
-  font-size: 1.05rem;
+  font-size: 1rem;
   font-weight: 600;
   color: #fff;
-  margin-bottom: 12px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--border-color);
+  padding: 12px 16px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.toread-serie-title:hover { border-color: var(--accent-orange); }
+.toread-serie-group .covers-grid { margin-top: 12px; }
+
+.nav-submenu {
+  display: flex;
+  flex-direction: column;
+}
+.nav-submenu.collapsed { display: none; }
+.nav-subitem {
+  padding-left: 34px !important;
+  font-size: 0.86rem !important;
+}
+
+.modal-month-input {
+  background: var(--bg-dark);
+  color: var(--text-main);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 3px 8px;
+  font-size: 0.85rem;
 }
 
 .btn-read-toggle {

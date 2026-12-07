@@ -1126,7 +1126,7 @@ function openAlbumModal(item) {
 
   const coverBox = document.getElementById("modal-cover-box");
   coverBox.innerHTML = item.thumbnail
-    ? `<img src="${item.thumbnail}" alt="">`
+    ? `<img src="${item.thumbnail}" alt="" onerror="handleCoverError(this, '${item.thumbnail}')">`
     : `<span style="color:var(--text-muted);padding:12px;text-align:center">${escapeHtml(item.serie)}</span>`;
 
   const btnRead = document.getElementById("btn-read-album");

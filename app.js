@@ -43,7 +43,8 @@ let userConfig = {
   serieTotals: JSON.parse(localStorage.getItem("bdmanga_serie_totals") || "{}"),
   ignoredMissing: JSON.parse(localStorage.getItem("bdmanga_ignored_missing") || "{}"),
   inProgress: JSON.parse(localStorage.getItem("bdmanga_in_progress") || "{}"),
-  ratings: JSON.parse(localStorage.getItem("bdmanga_ratings") || "{}")
+  ratings: JSON.parse(localStorage.getItem("bdmanga_ratings") || "{}"),
+  readDates: JSON.parse(localStorage.getItem("bdmanga_read_dates") || "{}")
 };
 
 function getSerieStatus(name) {
@@ -64,8 +65,10 @@ function toggleAlbumRead(albumId) {
   const set = getReadSet();
   if (set.has(albumId)) {
     set.delete(albumId);
+    delete userConfig.readDates[albumId];
   } else {
     set.add(albumId);
+    userConfig.readDates[albumId] = Date.now();
     delete userConfig.inProgress[albumId]; // Retire de "Lectures en cours" quand marqué Lu
   }
   userConfig.readAlbums = [...set];
@@ -95,8 +98,10 @@ async function loadConfigFromDrive() {
         localStorage.setItem("bdmanga_ignored_missing", JSON.stringify(userConfig.ignoredMissing));
   localStorage.setItem("bdmanga_in_progress", JSON.stringify(userConfig.inProgress));
   localStorage.setItem("bdmanga_ratings", JSON.stringify(userConfig.ratings));
+  localStorage.setItem("bdmanga_read_dates", JSON.stringify(userConfig.readDates));
         localStorage.setItem("bdmanga_in_progress", JSON.stringify(userConfig.inProgress));
   localStorage.setItem("bdmanga_ratings", JSON.stringify(userConfig.ratings));
+  localStorage.setItem("bdmanga_read_dates", JSON.stringify(userConfig.readDates));
       }
     }
   } catch (e) { console.warn("Config load:", e); }
@@ -109,6 +114,7 @@ async function saveConfigToDrive() {
   localStorage.setItem("bdmanga_ignored_missing", JSON.stringify(userConfig.ignoredMissing));
   localStorage.setItem("bdmanga_in_progress", JSON.stringify(userConfig.inProgress));
   localStorage.setItem("bdmanga_ratings", JSON.stringify(userConfig.ratings));
+  localStorage.setItem("bdmanga_read_dates", JSON.stringify(userConfig.readDates));
   if (!accessToken) return;
   try {
     const content = JSON.stringify(userConfig);
@@ -556,8 +562,9 @@ async function scanCategoryFolder(rootId, category) {
     }
 
     if (!library.series[folder.name]) {
-      library.series[folder.name] = { name: folder.name, category, tomes: [], missing: [] };
+      library.series[folder.name] = { name: folder.name, category, tomes: [], missing: [], imageByTome: {} };
     }
+    library.series[folder.name].imageByTome = { ...library.series[folder.name].imageByTome, ...imageByTome };
 
     for (const file of validFiles) {
       const tomeRange = extractTomeRange(file.name);
@@ -652,6 +659,7 @@ function computeMissingTomes() {
           serie: serie.name,
           category: serie.category,
           tomeNum: i,
+          thumbnail: (serie.imageByTome && serie.imageByTome[i]) ? serie.imageByTome[i] : null,
           owned: false
         });
       }
@@ -680,9 +688,56 @@ function switchView(viewName) {
   } else if (viewName === "toread") {
     document.getElementById("view-toread").classList.add("active");
     renderToReadView();
+  } else if (viewName === "lectures") {
+    document.getElementById("view-lectures").classList.add("active");
+    renderLecturesView();
   } else {
     document.getElementById("view-" + viewName).classList.add("active");
   }
+}
+
+function renderLecturesView() {
+  const container = document.getElementById("lectures-container");
+  container.innerHTML = "";
+  const byId = new Map(library.albums.map(a => [a.id, a]));
+  const groups = {};
+
+  [...userConfig.readAlbums].reverse().forEach(id => {
+    const album = byId.get(id);
+    if (!album) return;
+    const ts = userConfig.readDates[id];
+    let label = "Lectures précédentes";
+    let sortKey = 0;
+    if (ts) {
+      const d = new Date(ts);
+      const m = d.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+      label = m.charAt(0).toUpperCase() + m.slice(1);
+      sortKey = d.getFullYear() * 100 + d.getMonth();
+    }
+    if (!groups[label]) groups[label] = { label, sortKey, albums: [] };
+    groups[label].albums.push(album);
+  });
+
+  const sortedGroups = Object.values(groups).sort((a, b) => b.sortKey - a.sortKey);
+  if (sortedGroups.length === 0) {
+    container.innerHTML = `<p style="color:var(--text-muted)">Aucun album marqué comme lu pour le moment.</p>`;
+    return;
+  }
+
+  sortedGroups.forEach(g => {
+    const count = g.albums.reduce((acc, a) => acc + getAlbumWeight(a), 0);
+    const groupEl = document.createElement("div");
+    groupEl.className = "toread-serie-group";
+    const title = document.createElement("div");
+    title.className = "toread-serie-title";
+    title.textContent = `${g.label} — ${count} album${count > 1 ? "s" : ""} lu${count > 1 ? "s" : ""}`;
+    const grid = document.createElement("div");
+    grid.className = "covers-grid";
+    g.albums.forEach(album => grid.appendChild(createCoverCard(album)));
+    groupEl.appendChild(title);
+    groupEl.appendChild(grid);
+    container.appendChild(groupEl);
+  });
 }
 
 function renderToReadView() {

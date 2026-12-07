@@ -908,7 +908,7 @@ function renderSeriesGrid(filter, searchQuery = "") {
       const card = document.createElement("div");
       card.className = "cover-card";
       const thumbHtml = firstCover
-        ? `<img src="${firstCover}" alt="" loading="lazy">`
+        ? `<img src="${firstCover}" alt="" loading="lazy" onerror="handleCoverError(this, '${firstCover}')">`
         : `<span style="font-size:0.85rem;color:var(--text-muted);padding:8px">${escapeHtml(serie.name)}</span>`;
       card.innerHTML = `
         <div class="cover-thumb">
@@ -1065,12 +1065,25 @@ function extractAlbumTitle(filename, serieName) {
   return title || filename;
 }
 
+function handleCoverError(imgEl, url) {
+  if (imgEl.dataset.retried || !accessToken) return;
+  imgEl.dataset.retried = "1";
+  const m = url.match(/[?&]id=([^&]+)/);
+  if (!m) return;
+  fetch(`https://www.googleapis.com/drive/v3/files/${m[1]}?alt=media`, {
+    headers: { Authorization: "Bearer " + accessToken }
+  })
+    .then(r => (r.ok ? r.blob() : Promise.reject()))
+    .then(blob => { imgEl.src = URL.createObjectURL(blob); })
+    .catch(() => {});
+}
+
 function createCoverCard(item) {
   const card = document.createElement("div");
   card.className = "cover-card" + (item.owned ? "" : " is-missing");
 
   const thumbHtml = item.thumbnail
-    ? `<img src="${item.thumbnail}" alt="" loading="lazy">`
+    ? `<img src="${item.thumbnail}" alt="" loading="lazy" onerror="handleCoverError(this, '${item.thumbnail}')">`
     : `<span style="font-size:0.8rem;color:var(--text-muted)">${escapeHtml(item.serie)}<br>Tome ${item.tomeNum || "?"}</span>`;
 
   const displayTitle = item.owned ? extractAlbumTitle(item.name, item.serie) : `Tome ${item.tomeNum} (Manquant)`;

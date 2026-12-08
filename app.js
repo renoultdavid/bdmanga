@@ -542,6 +542,10 @@ async function scanGoogleDrive() {
       const mangaRoot = await findFolderByName(mangaFolderName);
       if (mangaRoot) await scanCategoryFolder(mangaRoot.id, "Manga");
     }
+    const oneShotRoot = await findFolderByName("One shot");
+    if (oneShotRoot) {
+      await scanSingleFolderAsOneShots(oneShotRoot.id);
+    }
 
     computeMissingTomes();
     localStorage.setItem("bdmanga_library_cache", JSON.stringify(library));
@@ -554,6 +558,38 @@ async function scanGoogleDrive() {
   } finally {
     syncBtn.textContent = "↻ Actualiser";
     syncBtn.disabled = false;
+  }
+}
+
+async function scanSingleFolderAsOneShots(folderId) {
+  const files = await listFolderChildren(folderId);
+  const validFiles = files.filter(f => /\.(cbz|cbr|pdf)$/i.test(f.name));
+  if (validFiles.length === 0) return;
+
+  const imageFiles = files.filter(f => /\.(jpe?g|png|webp)$/i.test(f.name));
+  const imageByBase = {};
+  for (const img of imageFiles) {
+    const base = img.name.replace(/\.(jpe?g|png|webp)$/i, "").toLowerCase().trim();
+    imageByBase[base] = `https://drive.google.com/thumbnail?id=${img.id}&sz=w300`;
+  }
+
+  for (const file of validFiles) {
+    const format = file.name.toLowerCase().endsWith(".pdf") ? "PDF" : (file.name.toLowerCase().endsWith(".cbr") ? "CBR" : "CBZ");
+    const baseName = file.name.replace(/\.(cbz|cbr|pdf)$/i, "").toLowerCase();
+    const driveImage = imageByBase[baseName] || null;
+    const cachedThumb = await getCachedCover(file.id);
+    library.albums.push({
+      id: file.id,
+      name: file.name,
+      serie: "One shot",
+      category: "BD",
+      tomeNum: null,
+      tomeRange: [],
+      format,
+      thumbnail: driveImage || cachedThumb || file.thumbnailLink || null,
+      createdTime: file.createdTime,
+      owned: true
+    });
   }
 }
 

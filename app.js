@@ -728,16 +728,18 @@ function switchView(viewName) {
   const navBtn = document.querySelector(`.nav-item[data-view="${viewName}"]`);
   if (navBtn) navBtn.classList.add("active");
 
-  if (viewName === "bd" || viewName === "manga" || viewName === "series" || viewName === "missing") {
+  if (viewName === "bd" || viewName === "manga" || viewName === "series") {
     document.getElementById("view-series").classList.add("active");
     const titles = {
       series: "📚 Toutes les séries",
       bd: "💬 Bandes Dessinées",
-      manga: "⛩️ Mangas",
-      missing: "🌑 Séries avec tomes manquants"
+      manga: "⛩️ Mangas"
     };
     document.getElementById("series-view-title").textContent = titles[viewName];
     renderSeriesGrid(viewName);
+  } else if (viewName === "missing") {
+    document.getElementById("view-missing").classList.add("active");
+    renderMissingView();
   } else if (viewName === "oneshots") {
     document.getElementById("view-oneshots").classList.add("active");
     renderOneShotsView();
@@ -845,6 +847,36 @@ function renderToReadView() {
   });
 
   document.getElementById("toread-view-title").textContent = `📖 Mes ${totalToRead} albums à lire`;
+}
+
+function renderMissingView() {
+  const container = document.getElementById("missing-container");
+  container.innerHTML = "";
+  const seriesList = Object.values(library.series)
+    .filter(s => s.missing && s.missing.length > 0)
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  let totalMissing = 0;
+  seriesList.forEach(serie => {
+    totalMissing += serie.missing.length;
+    const group = document.createElement("div");
+    group.className = "toread-serie-group";
+    const title = document.createElement("div");
+    title.className = "toread-serie-title";
+    title.innerHTML = `<span>▸ ${escapeHtml(serie.name)}</span><span style="color:var(--accent-orange)">${serie.missing.length}</span>`;
+    const grid = document.createElement("div");
+    grid.className = "covers-grid hidden";
+    serie.missing.forEach(m => grid.appendChild(createCoverCard(m)));
+    title.addEventListener("click", () => {
+      const isHidden = grid.classList.toggle("hidden");
+      title.firstElementChild.textContent = `${isHidden ? "▸" : "▾"} ${serie.name}`;
+    });
+    group.appendChild(title);
+    group.appendChild(grid);
+    container.appendChild(group);
+  });
+
+  document.getElementById("missing-view-title").textContent = `🌑 Mes ${totalMissing} tomes manquants`;
 }
 
 function getAlbumWeight(album) {

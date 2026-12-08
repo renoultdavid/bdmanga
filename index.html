@@ -84,6 +84,7 @@
             <button class="nav-item nav-subitem" data-view="bd">💬 Bandes Dessinées</button>
             <button class="nav-item nav-subitem" data-view="manga">⛩️ Mangas</button>
           </div>
+          <button class="nav-item" data-view="oneshots">🎯 One-Shots</button>
           <button class="nav-item" data-view="toread">📖 À lire</button>
           <button class="nav-item" data-view="lectures">📅 Lectures</button>
           <button class="nav-item" data-view="missing">🌑 Manquants</button>
@@ -152,6 +153,12 @@
             <button id="btn-toggle-tomes-view" class="btn-secondary" style="margin-left:auto">☰ Mode Liste</button>
           </div>
           <div id="serie-tomes-grid" class="covers-grid"></div>
+        </section>
+
+        <!-- VUE ONE-SHOTS -->
+        <section id="view-oneshots" class="view">
+          <h2 class="page-title" id="oneshots-view-title">🎯 One-Shots</h2>
+          <div id="oneshots-grid" class="covers-grid"></div>
         </section>
 
         <!-- VUE À LIRE (REGROUPÉE PAR SÉRIE) -->
@@ -246,7 +253,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=34"></script>
+  <script src="app.js?v=35"></script>
 </body>
 
 </html>

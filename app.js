@@ -702,6 +702,9 @@ function switchView(viewName) {
     };
     document.getElementById("series-view-title").textContent = titles[viewName];
     renderSeriesGrid(viewName);
+  } else if (viewName === "oneshots") {
+    document.getElementById("view-oneshots").classList.add("active");
+    renderOneShotsView();
   } else if (viewName === "toread") {
     document.getElementById("view-toread").classList.add("active");
     renderToReadView();
@@ -755,6 +758,25 @@ function renderLecturesView() {
     groupEl.appendChild(grid);
     container.appendChild(groupEl);
   });
+}
+
+function isOneShotFolder(name) {
+  return /one[- ]?shot/i.test(name);
+}
+
+function renderOneShotsView() {
+  const grid = document.getElementById("oneshots-grid");
+  grid.innerHTML = "";
+  const oneshots = library.albums
+    .filter(a => isOneShotFolder(a.serie))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  document.getElementById("oneshots-view-title").textContent = `🎯 One-Shots (${oneshots.length})`;
+  if (oneshots.length === 0) {
+    grid.innerHTML = `<p style="color:var(--text-muted)">Aucun album dans un dossier "One Shot".</p>`;
+    return;
+  }
+  oneshots.forEach(album => grid.appendChild(createCoverCard(album)));
 }
 
 function renderToReadView() {
@@ -858,6 +880,7 @@ function renderSeriesGrid(filter, searchQuery = "") {
 
   const list = Object.values(library.series)
     .filter(s => {
+      if (isOneShotFolder(s.name)) return false;
       if (filter === "bd" && s.category !== "BD") return false;
       if (filter === "manga" && s.category !== "Manga") return false;
       if (filter === "missing" && s.missing.length === 0) return false;

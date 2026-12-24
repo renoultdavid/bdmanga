@@ -668,11 +668,11 @@ function extractTomeRange(filename) {
       return arr;
     }
   }
-  // 2. Liste séparée par des espaces : T01 02 03, T10 11 12, ou 01 02 03
-  const listMatch = clean.match(/(?:(?:tome|t\.?|vol\.?|v\.?|#)\s*|(?:^|[\s\-_]))0*(\d{1,3}(?:\s+0*\d{1,3})+)(?=$|[\s\-_.])/i);
+  // 2. Liste séparée par des espaces : T01 02 03, T04 T05 T06, ou 01 02 03
+  const listMatch = clean.match(/(?:(?:tome|t\.?|vol\.?|v\.?|#)\s*|(?:^|[\s\-_]))0*(\d{1,3}(?:\s+(?:tome|t\.?|vol\.?|v\.?|#)?\s*0*\d{1,3})+)(?=$|[\s\-_.])/i);
   if (listMatch) {
-    const nums = listMatch[1].trim().split(/\s+/).map(n => parseInt(n, 10));
-    if (nums.length > 1 && nums.length <= 10) return nums;
+    const nums = [...listMatch[1].matchAll(/\d{1,3}/g)].map(m => parseInt(m[0], 10));
+    if (nums.length > 1 && nums.length <= 15) return nums;
   }
   const single = extractTomeNumber(filename);
   return single !== null ? [single] : [];

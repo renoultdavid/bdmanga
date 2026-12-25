@@ -1,13 +1,10 @@
-const CACHE_NAME = "bdmanga-offline-v1";
+const CACHE_NAME = "bdmanga-offline-v2";
 const ASSETS = [
   "./",
   "./index.html",
   "./style.css",
   "./app.js",
-  "./manifest.json",
-  "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js",
-  "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
-  "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"
+  "./manifest.json"
 ];
 
 self.addEventListener("install", (e) => {
@@ -18,7 +15,11 @@ self.addEventListener("install", (e) => {
 });
 
 self.addEventListener("activate", (e) => {
-  e.waitUntil(self.clients.claim());
+  e.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    ).then(() => self.clients.claim())
+  );
 });
 
 self.addEventListener("fetch", (e) => {
@@ -34,7 +35,13 @@ self.addEventListener("fetch", (e) => {
         caches.open(CACHE_NAME).then((cache) => cache.put(e.request, clone)).catch(() => {});
         return res;
       })
-      .catch(() => caches.match(e.request, { ignoreSearch: true }))
+      .catch(async () => {
+        const cached = await caches.match(e.request, { ignoreSearch: true });
+        if (cached) return cached;
+        if (e.request.mode === "navigate") {
+          return caches.match("./index.html");
+        }
+        return new Response("", { status: 504 });
+      })
   );
 });
-

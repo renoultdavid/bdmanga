@@ -34,7 +34,7 @@ self.addEventListener("fetch", (e) => {
         caches.open(CACHE_NAME).then((cache) => cache.put(e.request, clone)).catch(() => {});
         return res;
       })
-      .catch(() => caches.match(e.request))
+      .catch(() => caches.match(e.request, { ignoreSearch: true }))
   );
 });
 

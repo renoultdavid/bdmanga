@@ -175,6 +175,47 @@ let tomesViewMode = "grid"; // "grid" | "list"
 let currentSerie = null;
 let savedSeriesScroll = 0;
 
+// --- STOCKAGE HORS-LIGNE (IndexedDB) ---
+function openOfflineDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("bdmanga_offline_files", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("files");
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function getOfflineFile(fileId) {
+  try {
+    const db = await openOfflineDB();
+    return new Promise((resolve) => {
+      const tx = db.transaction("files", "readonly");
+      const req = tx.objectStore("files").get(fileId);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch { return null; }
+}
+
+async function saveOfflineFile(fileId, arrayBuffer) {
+  const db = await openOfflineDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("files", "readwrite");
+    tx.objectStore("files").put(arrayBuffer, fileId);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function deleteOfflineFile(fileId) {
+  const db = await openOfflineDB();
+  return new Promise((resolve) => {
+    const tx = db.transaction("files", "readwrite");
+    tx.objectStore("files").delete(fileId);
+    tx.oncomplete = () => resolve();
+  });
+}
+
 // --- CACHE COUVERTURES (IndexedDB) ---
 function openCoverDB() {
   return new Promise((resolve, reject) => {
@@ -254,6 +295,20 @@ function bindEvents() {
     if (!tokenClient) return;
     document.getElementById("login-status").textContent = "Connexion en cours...";
     tokenClient.requestAccessToken({ prompt: "" });
+  });
+
+  document.getElementById("btn-offline-mode").addEventListener("click", () => {
+    const cached = localStorage.getItem("bdmanga_library_cache");
+    if (!cached) {
+      document.getElementById("login-status").textContent = "Aucune bibliothèque en cache. Connecte-toi une fois en ligne d'abord.";
+      return;
+    }
+    library = JSON.parse(cached);
+    document.getElementById("login-screen").classList.add("hidden");
+    document.getElementById("app-shell").classList.remove("hidden");
+    computeMissingTomes();
+    updateDashboard();
+    renderSeriesGrid("all");
   });
 
   document.getElementById("btn-logout").addEventListener("click", () => {
@@ -1263,6 +1318,53 @@ function openAlbumModal(item) {
     btnModalRead.classList.add("hidden");
   }
 
+  const btnOffline = document.getElementById("btn-modal-offline");
+  if (item.owned) {
+    btnOffline.classList.remove("hidden");
+    const refreshOfflineBtn = async () => {
+      const has = await getOfflineFile(item.id);
+      if (has) {
+        btnOffline.textContent = "✈️ Disponible hors-ligne (Supprimer)";
+        btnOffline.style.borderColor = "#2ecc71";
+        btnOffline.style.color = "#2ecc71";
+      } else {
+        btnOffline.textContent = "📥 Télécharger hors-ligne";
+        btnOffline.style.borderColor = "";
+        btnOffline.style.color = "";
+      }
+    };
+    refreshOfflineBtn();
+    btnOffline.onclick = async () => {
+      const has = await getOfflineFile(item.id);
+      if (has) {
+        await deleteOfflineFile(item.id);
+        refreshOfflineBtn();
+      } else {
+        if (!accessToken) {
+          alert("Connecte-toi à Google pour télécharger cet album.");
+          return;
+        }
+        btnOffline.disabled = true;
+        btnOffline.textContent = "⏳ Téléchargement...";
+        try {
+          const r = await fetch(`https://www.googleapis.com/drive/v3/files/${item.id}?alt=media`, {
+            headers: { Authorization: "Bearer " + accessToken }
+          });
+          if (!r.ok) throw new Error("Erreur " + r.status);
+          const buf = await r.arrayBuffer();
+          await saveOfflineFile(item.id, buf);
+        } catch (e) {
+          alert("Erreur de téléchargement : " + e.message);
+        } finally {
+          btnOffline.disabled = false;
+          refreshOfflineBtn();
+        }
+      }
+    };
+  } else {
+    btnOffline.classList.add("hidden");
+  }
+
   const starsEl = document.getElementById("modal-stars");
   starsEl.innerHTML = "";
   if (item.owned) {
@@ -1375,15 +1477,19 @@ async function openReader(album) {
   readerState.isMangaDirection = (album.category === "Manga");
 
   try {
-    const res = await fetch(`https://www.googleapis.com/drive/v3/files/${album.id}?alt=media`, {
-      headers: { Authorization: "Bearer " + accessToken }
-    });
-    if (res.status === 401) {
-      if (tokenClient) tokenClient.requestAccessToken({ prompt: "" });
-      throw new Error("Session Google expirée, reconnexion en cours... Réessaie dans 2 secondes.");
+    let arrayBuffer = await getOfflineFile(album.id);
+    if (!arrayBuffer) {
+      if (!accessToken) throw new Error("Hors-ligne : cet album n'a pas été téléchargé.");
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files/${album.id}?alt=media`, {
+        headers: { Authorization: "Bearer " + accessToken }
+      });
+      if (res.status === 401) {
+        if (tokenClient) tokenClient.requestAccessToken({ prompt: "" });
+        throw new Error("Session Google expirée, reconnexion en cours... Réessaie dans 2 secondes.");
+      }
+      if (!res.ok) throw new Error("Erreur Drive (" + res.status + ")");
+      arrayBuffer = await res.arrayBuffer();
     }
-    if (!res.ok) throw new Error("Erreur Drive (" + res.status + ")");
-    const arrayBuffer = await res.arrayBuffer();
 
     const header = new Uint8Array(arrayBuffer.slice(0, 4));
     const isZipMagic = header[0] === 0x50 && header[1] === 0x4B; // "PK"

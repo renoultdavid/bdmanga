@@ -41,6 +41,7 @@
         </svg>
         Se connecter avec Google
       </button>
+      <button id="btn-offline-mode" class="btn-secondary" style="margin-top:10px;width:100%">✈️ Mode Hors-ligne (Avion)</button>
       <p id="login-status" class="login-status"></p>
     </div>
   </div>
@@ -213,6 +214,7 @@
           <div id="modal-cover-box" class="modal-cover-box"></div>
           <button id="btn-read-album" class="btn-read">📖 Lire cet album</button>
           <button id="btn-modal-toggle-read" class="btn-secondary" style="width:100%">○ À lire</button>
+          <button id="btn-modal-offline" class="btn-secondary" style="width:100%">📥 Télécharger hors-ligne</button>
         </div>
         <div class="modal-info-col">
           <div class="info-row"><span>Série :</span> <strong id="modal-serie-name"></strong></div>
@@ -259,7 +261,12 @@
     </div>
   </div>
 
-  <script src="app.js?v=38"></script>
+  <script src="app.js?v=39"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
+  </script>
 </body>
 
 </html>

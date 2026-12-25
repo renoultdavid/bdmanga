@@ -127,6 +127,7 @@
               <button class="panel-tab active" data-dash-tab="recent">Derniers ajouts</button>
               <button class="panel-tab" data-dash-tab="progress">Lectures en cours</button>
               <button class="panel-tab" data-dash-tab="read">Derniers lus</button>
+              <button class="panel-tab" data-dash-tab="offline">✈️ Hors-ligne</button>
             </div>
             <div id="recent-grid" class="covers-grid"></div>
           </div>
@@ -261,7 +262,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=39"></script>
+  <script src="app.js?v=40"></script>
   <script>
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(() => {});

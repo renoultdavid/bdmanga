@@ -216,6 +216,18 @@ async function deleteOfflineFile(fileId) {
   });
 }
 
+async function getAllOfflineIds() {
+  try {
+    const db = await openOfflineDB();
+    return new Promise((resolve) => {
+      const tx = db.transaction("files", "readonly");
+      const req = tx.objectStore("files").getAllKeys();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => resolve([]);
+    });
+  } catch { return []; }
+}
+
 // --- CACHE COUVERTURES (IndexedDB) ---
 function openCoverDB() {
   return new Promise((resolve, reject) => {
@@ -973,6 +985,18 @@ function updateDashboard() {
 
   const recentGrid = document.getElementById("recent-grid");
   recentGrid.innerHTML = "";
+  if (currentDashTab === "offline") {
+    getAllOfflineIds().then(ids => {
+      const byId = new Map(library.albums.map(a => [a.id, a]));
+      const offList = ids.map(id => byId.get(id)).filter(Boolean);
+      if (offList.length === 0) {
+        recentGrid.innerHTML = `<p style="color:var(--text-muted)">Aucun album téléchargé hors-ligne.</p>`;
+        return;
+      }
+      offList.forEach(album => recentGrid.appendChild(createCoverCard(album)));
+    });
+    return;
+  }
   listToShow.forEach(album => recentGrid.appendChild(createCoverCard(album)));
 }
 
